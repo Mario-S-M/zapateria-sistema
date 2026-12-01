@@ -30,7 +30,9 @@ export function auditarZapato(z: any, inv: any[], diasObsoleto: number): Problem
   else if (total === 0) p.push({ codigo: 'SIN_STOCK', detalle: 'Todas las tallas en 0' });
 
   // Tallas faltantes por color asignado
-  const esperadas = tallasDelRango(Number(z.medidaInicio), Number(z.medidaFin));
+  // La media talla final (fin + 0.5) no se exige: los productos capturados antes de que la
+  // talla final incluyera su media no la tienen y no es un faltante real.
+  const esperadas = tallasDelRango(Number(z.medidaInicio), Number(z.medidaFin)).filter((t) => t <= Number(z.medidaFin));
   if (filas.length > 0) {
     for (const c of colores) {
       const tiene = new Set(filas.filter((i) => i.colorId === c.id).map((i) => Number(i.talla)));
