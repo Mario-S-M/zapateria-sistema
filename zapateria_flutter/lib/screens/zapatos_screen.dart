@@ -441,25 +441,39 @@ class _ZapatosScreenState extends State<ZapatosScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-            child: Container(
-              child: TextField(
-                controller: _searchController,
-                decoration: InputDecoration(
-                  hintText: 'Buscar por nombre, modelo o código...',
-                  prefixIcon: const Icon(Icons.search),
-                  suffixIcon: _searchQuery.isEmpty
-                      ? null
-                      : IconButton(
-                          icon: const Icon(Icons.close),
-                          tooltip: 'Borrar búsqueda',
-                          onPressed: () {
-                            _searchController.clear();
-                            _setSearch('');
-                          },
-                        ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _searchController,
+                    decoration: InputDecoration(
+                      hintText: 'Buscar por nombre, modelo o código...',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: _searchQuery.isEmpty
+                          ? null
+                          : IconButton(
+                              icon: const Icon(Icons.close),
+                              tooltip: 'Borrar búsqueda',
+                              onPressed: () {
+                                _searchController.clear();
+                                _setSearch('');
+                              },
+                            ),
+                    ),
+                    onChanged: _setSearch,
+                  ),
                 ),
-                onChanged: _setSearch,
-              ),
+                const SizedBox(width: 10),
+                FilledButton.icon(
+                  onPressed: () => _showForm(context, null),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Nuevo', style: TextStyle(fontWeight: FontWeight.w700)),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 52),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                  ),
+                ),
+              ],
             ),
           ),
           if (_hasActiveFilters)
@@ -478,11 +492,6 @@ class _ZapatosScreenState extends State<ZapatosScreen> {
                             : _buildMobileList(context, cartProvider),
           ),
         ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showForm(context, null),
-        icon: const Icon(Icons.add),
-        label: const Text('Nuevo', style: TextStyle(fontWeight: FontWeight.w700)),
       ),
       bottomNavigationBar: (!_loading && _error == null && _filtered.isNotEmpty && _totalPages > 1)
           ? _buildPaginator(theme)

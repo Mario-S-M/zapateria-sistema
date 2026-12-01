@@ -25,7 +25,8 @@ class _InventarioScreenState extends State<InventarioScreen> {
   List<ZapatoColorModel> get _colores => widget.zapato.colores;
 
   // Tallas enteras y medias: 23, 23.5, 24, 24.5, ... hasta la talla final con su media.
-  List<double> get _tallas => tallasDelZapato(widget.zapato.medidaInicio, widget.zapato.medidaFin);
+  List<double> get _tallas =>
+      tallasDelZapato(widget.zapato.medidaInicio, widget.zapato.medidaFin);
 
   @override
   void initState() {
@@ -55,14 +56,17 @@ class _InventarioScreenState extends State<InventarioScreen> {
       final items = await inventarioService.getByZapato(widget.zapato.id);
       for (final item in items) {
         final key = item.colorId ?? '__none__';
-        if (_controllers[key] != null && _controllers[key]![item.talla] != null) {
+        if (_controllers[key] != null &&
+            _controllers[key]![item.talla] != null) {
           _controllers[key]![item.talla]!.text = '${item.cantidad}';
         }
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error al cargar inventario: $e'), backgroundColor: Colors.red),
+          SnackBar(
+              content: Text('Error al cargar inventario: $e'),
+              backgroundColor: Colors.red),
         );
       }
     }
@@ -101,13 +105,17 @@ class _InventarioScreenState extends State<InventarioScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Inventario guardado'), backgroundColor: Colors.green),
+          const SnackBar(
+              content: Text('Inventario guardado'),
+              backgroundColor: Colors.green),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error al guardar: $e'), backgroundColor: Colors.red),
+          SnackBar(
+              content: Text('Error al guardar: $e'),
+              backgroundColor: Colors.red),
         );
       }
     } finally {
@@ -166,7 +174,9 @@ class _InventarioScreenState extends State<InventarioScreen> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancelar')),
         ],
       ),
     );
@@ -183,7 +193,9 @@ class _InventarioScreenState extends State<InventarioScreen> {
             const Text('Inventario', style: TextStyle(fontSize: 18)),
             Text(
               '${widget.zapato.nombre} — ${widget.zapato.modelo}',
-              style: TextStyle(fontSize: 12, color: theme.colorScheme.onSurface.withValues(alpha: 0.7)),
+              style: TextStyle(
+                  fontSize: 12,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.7)),
             ),
           ],
         ),
@@ -202,7 +214,11 @@ class _InventarioScreenState extends State<InventarioScreen> {
             child: FilledButton.icon(
               onPressed: _saving ? null : _save,
               icon: _saving
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white))
                   : const Icon(Icons.save, size: 18),
               label: const Text('Guardar'),
             ),
@@ -213,15 +229,7 @@ class _InventarioScreenState extends State<InventarioScreen> {
           ? const Center(child: CircularProgressIndicator())
           : _tallas.isEmpty
               ? _buildEmptyRange(theme)
-              : LayoutBuilder(
-                  builder: (ctx, constraints) {
-                    final isMobile = constraints.maxWidth < 700;
-                    if (isMobile) return _buildMobileAccordion(theme);
-                    return _colores.isEmpty
-                        ? _buildNoColorsTable(theme)
-                        : _buildMatrix(theme);
-                  },
-                ),
+              : _buildLineas(theme),
     );
   }
 
@@ -241,509 +249,319 @@ class _InventarioScreenState extends State<InventarioScreen> {
     );
   }
 
-  Widget _buildMobileAccordion(ThemeData theme) {
-    final rows = _colores.isNotEmpty
-        ? _colores.map((zc) => _InventarioRow(
-              label: zc.color.nombre,
-              colorWidget: ColorCircle(color: zc.color, size: 20),
-              controllers: _controllers[zc.colorId]!,
-              tallas: _tallas,
-            )).toList()
+  // Una "línea" por color: tarjeta con su subtotal y sus tallas en cuadrícula.
+  Widget _buildLineas(ThemeData theme) {
+    final lineas = _colores.isNotEmpty
+        ? _colores
+            .map((zc) => _Linea(
+                  label: zc.color.nombre,
+                  colorWidget: ColorCircle(color: zc.color, size: 24),
+                  controllers: _controllers[zc.colorId]!,
+                ))
+            .toList()
         : [
-            _InventarioRow(
+            _Linea(
               label: 'Sin color',
-              colorWidget: Icon(Icons.circle_outlined, color: theme.hintColor, size: 20),
+              colorWidget:
+                  Icon(Icons.circle_outlined, color: theme.hintColor, size: 24),
               controllers: _controllers['__none__']!,
-              tallas: _tallas,
-            )
+            ),
           ];
 
-    return ListView.separated(
-      padding: const EdgeInsets.all(12),
-      itemCount: rows.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 8),
-      itemBuilder: (ctx, i) => _MobileColorAccordion(row: rows[i]),
-    );
-  }
+    final todos = Listenable.merge([
+      for (final l in lineas) ...l.controllers.values,
+    ]);
 
-  Widget _buildNoColorsTable(ThemeData theme) {
-    return _InventarioTable(
-      tallas: _tallas,
-      rows: [
-        _InventarioRow(
-          label: 'Sin color',
-          colorWidget: Icon(Icons.circle_outlined, color: theme.hintColor, size: 20),
-          controllers: _controllers['__none__']!,
-          tallas: _tallas,
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+          children: [
+            AnimatedBuilder(
+              animation: todos,
+              builder: (_, __) => _ResumenGeneral(lineas: lineas),
+            ),
+            const SizedBox(height: 12),
+            for (final l in lineas) ...[
+              _LineaCard(
+                linea: l,
+                tallas: _tallas,
+                expandida: lineas.length == 1,
+              ),
+              const SizedBox(height: 10),
+            ],
+          ],
         ),
-      ],
+      ),
     );
-  }
-
-  Widget _buildMatrix(ThemeData theme) {
-    final rows = _colores.map((zc) => _InventarioRow(
-      label: zc.color.nombre,
-      colorWidget: ColorCircle(color: zc.color, size: 20),
-      controllers: _controllers[zc.colorId]!,
-      tallas: _tallas,
-    )).toList();
-
-    return _InventarioTable(tallas: _tallas, rows: rows);
   }
 }
 
+// ── Modelo de línea (un color) ────────────────────────────────────────────────
 
-// ── Table widget ──────────────────────────────────────────────────────────────
-
-class _InventarioRow {
+class _Linea {
   final String label;
   final Widget colorWidget;
   final Map<double, TextEditingController> controllers;
-  final List<double> tallas;
 
-  const _InventarioRow({
+  const _Linea({
     required this.label,
     required this.colorWidget,
     required this.controllers,
-    required this.tallas,
   });
+
+  int cantidad(double t) => int.tryParse(controllers[t]?.text ?? '') ?? 0;
+  int get total => controllers.keys.fold(0, (s, t) => s + cantidad(t));
 }
 
-class _InventarioTable extends StatelessWidget {
-  final List<double> tallas;
-  final List<_InventarioRow> rows;
+// ── Resumen general (sumatoria) ───────────────────────────────────────────────
 
-  const _InventarioTable({required this.tallas, required this.rows});
+class _ResumenGeneral extends StatelessWidget {
+  final List<_Linea> lineas;
 
-  static const double _colWidth = 100.0;
-  static const double _labelWidth = 120.0;
+  const _ResumenGeneral({required this.lineas});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final headerBg = theme.colorScheme.surfaceContainerHighest;
-    final rowAlt = theme.colorScheme.surfaceContainerLow;
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header row
-            Container(
-              decoration: BoxDecoration(
-                color: headerBg,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
-              ),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: _labelWidth,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      child: Text('Color', style: theme.textTheme.labelLarge),
-                    ),
-                  ),
-                  ...tallas.map((t) {
-                    final eq = equivalencias(t);
-                    return SizedBox(
-                      width: _colWidth,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'MX ${formatTalla(eq.mx)}',
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: theme.colorScheme.primary,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            Text('EU ${formatTalla(eq.eu)}',
-                                style: theme.textTheme.labelSmall?.copyWith(color: theme.hintColor)),
-                            Text('US ${formatTalla(eq.us)}',
-                                style: theme.textTheme.labelSmall?.copyWith(color: theme.hintColor)),
-                            Text('CN ${formatTalla(eq.cn)}',
-                                style: theme.textTheme.labelSmall?.copyWith(color: theme.hintColor)),
-                          ],
-                        ),
-                      ),
-                    );
-                  }),
-                  SizedBox(
-                    width: _colWidth,
-                    child: Center(
-                      child: Text('Total', style: theme.textTheme.labelLarge),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            // Data rows
-            ...rows.asMap().entries.map((entry) {
-              final i = entry.key;
-              final row = entry.value;
-              return _DataRow(
-                row: row,
-                tallas: tallas,
-                colWidth: _colWidth,
-                labelWidth: _labelWidth,
-                background: i.isOdd ? rowAlt : null,
-              );
-            }),
-            // Totals row
-            _TotalsRow(rows: rows, tallas: tallas, colWidth: _colWidth, labelWidth: _labelWidth),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _DataRow extends StatefulWidget {
-  final _InventarioRow row;
-  final List<double> tallas;
-  final double colWidth;
-  final double labelWidth;
-  final Color? background;
-
-  const _DataRow({
-    required this.row,
-    required this.tallas,
-    required this.colWidth,
-    required this.labelWidth,
-    this.background,
-  });
-
-  @override
-  State<_DataRow> createState() => _DataRowState();
-}
-
-class _DataRowState extends State<_DataRow> {
-  int get _total => widget.tallas.fold(0, (sum, t) {
-    return sum + (int.tryParse(widget.row.controllers[t]?.text ?? '0') ?? 0);
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      color: widget.background,
+    final total = lineas.fold(0, (s, l) => s + l.total);
+    return NeoCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Row(
         children: [
-          SizedBox(
-            width: widget.labelWidth,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              child: Row(
-                children: [
-                  widget.row.colorWidget,
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      widget.row.label,
-                      style: theme.textTheme.bodySmall,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          ...widget.tallas.map((t) {
-            final ctrl = widget.row.controllers[t]!;
-            return SizedBox(
-              width: widget.colWidth,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                child: _StockCell(
-                  controller: ctrl,
-                  onChanged: () => setState(() {}),
-                ),
-              ),
-            );
-          }),
-          SizedBox(
-            width: widget.colWidth,
-            child: Center(
-              child: Text(
-                '$_total',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: _total > 0 ? theme.colorScheme.primary : theme.hintColor,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StockCell extends StatefulWidget {
-  final TextEditingController controller;
-  final VoidCallback onChanged;
-
-  const _StockCell({required this.controller, required this.onChanged});
-
-  @override
-  State<_StockCell> createState() => _StockCellState();
-}
-
-class _StockCellState extends State<_StockCell> {
-  int get _value => int.tryParse(widget.controller.text) ?? 0;
-
-  void _increment() {
-    widget.controller.text = '${_value + 1}';
-    widget.onChanged();
-    setState(() {});
-  }
-
-  void _decrement() {
-    final v = _value;
-    if (v <= 0) return;
-    widget.controller.text = '${v - 1}';
-    widget.onChanged();
-    setState(() {});
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final value = _value;
-    final hasStock = value > 0;
-    return Container(
-      height: 36,
-      decoration: BoxDecoration(
-        color: hasStock ? theme.colorScheme.primaryContainer.withValues(alpha: 0.4) : null,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color: hasStock
-              ? theme.colorScheme.primary.withValues(alpha: 0.5)
-              : theme.colorScheme.outline.withValues(alpha: 0.3),
-        ),
-      ),
-      child: Row(
-        children: [
-          _CounterButton(
-            icon: Icons.remove,
-            onPressed: hasStock ? _decrement : null,
-          ),
+          Icon(Icons.inventory_2_outlined, color: theme.colorScheme.primary),
+          const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              '$value',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-                color: hasStock ? theme.colorScheme.onSurface : theme.hintColor,
-              ),
+            child: Text('Total general', style: theme.textTheme.titleSmall),
+          ),
+          Text(
+            '$total',
+            style: theme.textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: theme.colorScheme.primary,
             ),
           ),
-          _CounterButton(
-            icon: Icons.add,
-            onPressed: _increment,
-          ),
+          const SizedBox(width: 6),
+          Text(total == 1 ? 'par' : 'pares', style: theme.textTheme.bodyMedium),
         ],
       ),
     );
   }
 }
 
-class _CounterButton extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback? onPressed;
+// ── Tarjeta de línea ──────────────────────────────────────────────────────────
 
-  const _CounterButton({required this.icon, this.onPressed});
+class _LineaCard extends StatelessWidget {
+  final _Linea linea;
+  final List<double> tallas;
+  final bool expandida;
 
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return InkWell(
-      onTap: onPressed,
-      borderRadius: BorderRadius.circular(6),
-      child: SizedBox(
-        width: 28,
-        height: 36,
-        child: Icon(
-          icon,
-          size: 14,
-          color: onPressed != null ? theme.colorScheme.primary : theme.disabledColor,
-        ),
-      ),
-    );
-  }
-}
-
-// ── Mobile accordion (vertical per color) ────────────────────────────────────
-
-class _MobileColorAccordion extends StatefulWidget {
-  final _InventarioRow row;
-
-  const _MobileColorAccordion({required this.row});
-
-  @override
-  State<_MobileColorAccordion> createState() => _MobileColorAccordionState();
-}
-
-class _MobileColorAccordionState extends State<_MobileColorAccordion> {
-  int get _total => widget.row.tallas.fold(
-      0, (s, t) => s + (int.tryParse(widget.row.controllers[t]?.text ?? '0') ?? 0));
+  const _LineaCard(
+      {required this.linea, required this.tallas, required this.expandida});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final merged = Listenable.merge(linea.controllers.values.toList());
     return NeoCard(
       padding: EdgeInsets.zero,
-      margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
-      child: ExpansionTile(
-        leading: widget.row.colorWidget,
-        title: Text(widget.row.label, style: theme.textTheme.bodyMedium),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
+      child: Theme(
+        data: theme.copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          initiallyExpanded: expandida,
+          tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
+          leading: linea.colorWidget,
+          title: Text(linea.label, style: theme.textTheme.titleSmall),
+          trailing: AnimatedBuilder(
+            animation: merged,
+            builder: (_, __) {
+              final total = linea.total;
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: total > 0
+                          ? theme.colorScheme.primaryContainer
+                          : theme.colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      '$total ${total == 1 ? 'par' : 'pares'}',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: total > 0
+                            ? theme.colorScheme.onPrimaryContainer
+                            : theme.hintColor,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  const Icon(Icons.expand_more),
+                ],
+              );
+            },
+          ),
           children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.primaryContainer,
-                borderRadius: BorderRadius.circular(20),
-              ),
+            const Divider(height: 1),
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (ctx, c) {
+                const gap = 8.0;
+                final cols = (c.maxWidth / 78).floor().clamp(3, 8);
+                final w = (c.maxWidth - gap * (cols - 1)) / cols;
+                return Wrap(
+                  spacing: gap,
+                  runSpacing: gap,
+                  children: [
+                    for (final t in tallas)
+                      SizedBox(
+                        width: w,
+                        child: _TallaTile(
+                            talla: t, controller: linea.controllers[t]!),
+                      ),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
               child: Text(
-                '$_total',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: theme.colorScheme.onPrimaryContainer,
-                  fontWeight: FontWeight.bold,
-                ),
+                'Toca una talla para sumar 1 · mantén presionado para escribir la cantidad',
+                style: theme.textTheme.labelSmall
+                    ?.copyWith(color: theme.hintColor),
               ),
             ),
-            const SizedBox(width: 4),
-            const Icon(Icons.expand_more),
           ],
         ),
-        initiallyExpanded: true,
-        children: [
-          ...widget.row.tallas.map((t) {
-            final ctrl = widget.row.controllers[t]!;
-            final eq = equivalencias(t);
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 100,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'MX ${formatTalla(eq.mx)}',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: theme.colorScheme.primary,
-                          ),
-                        ),
-                        Text('EU ${formatTalla(eq.eu)} / US ${formatTalla(eq.us)}',
-                            style: theme.textTheme.labelSmall?.copyWith(color: theme.hintColor)),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _StockCell(
-                      controller: ctrl,
-                      onChanged: () => setState(() {}),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }),
-          const SizedBox(height: 8),
-        ],
       ),
     );
   }
 }
 
-// ── Totals row ────────────────────────────────────────────────────────────────
+// ── Cuadro de talla ───────────────────────────────────────────────────────────
 
-class _TotalsRow extends StatefulWidget {
-  final List<_InventarioRow> rows;
-  final List<double> tallas;
-  final double colWidth;
-  final double labelWidth;
+class _TallaTile extends StatelessWidget {
+  final double talla;
+  final TextEditingController controller;
 
-  const _TotalsRow({
-    required this.rows,
-    required this.tallas,
-    required this.colWidth,
-    required this.labelWidth,
-  });
+  const _TallaTile({required this.talla, required this.controller});
 
-  @override
-  State<_TotalsRow> createState() => _TotalsRowState();
-}
+  int get _value => int.tryParse(controller.text) ?? 0;
 
-class _TotalsRowState extends State<_TotalsRow> {
-  @override
-  void initState() {
-    super.initState();
-    for (final row in widget.rows) {
-      for (final ctrl in row.controllers.values) {
-        ctrl.addListener(() => setState(() {}));
-      }
-    }
+  void _set(int v) => controller.text = '${v < 0 ? 0 : v}';
+
+  Future<void> _escribir(BuildContext context) async {
+    final ctrl = TextEditingController(text: _value == 0 ? '' : '$_value');
+    final result = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Talla MX ${formatTalla(talla)}'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'Cantidad de pares'),
+          onSubmitted: (v) => Navigator.pop(ctx, int.tryParse(v) ?? 0),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancelar')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, int.tryParse(ctrl.text) ?? 0),
+            child: const Text('Aceptar'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (result != null) _set(result);
   }
-
-  int _totalForTalla(double t) => widget.rows.fold(0, (sum, row) {
-    return sum + (int.tryParse(row.controllers[t]?.text ?? '0') ?? 0);
-  });
-
-  int get _grandTotal => widget.tallas.fold(0, (sum, t) => sum + _totalForTalla(t));
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(10)),
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: widget.labelWidth,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: Text('Total', style: theme.textTheme.labelLarge),
-            ),
-          ),
-          ...widget.tallas.map((t) => SizedBox(
-            width: widget.colWidth,
-            child: Center(
-              child: Text(
-                '${_totalForTalla(t)}',
-                style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.bold),
-              ),
-            ),
-          )),
-          SizedBox(
-            width: widget.colWidth,
-            child: Center(
-              child: Text(
-                '$_grandTotal',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: theme.colorScheme.primary,
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (_, __, ___) {
+        final value = _value;
+        final hasStock = value > 0;
+        return Material(
+          color: hasStock
+              ? theme.colorScheme.primaryContainer.withValues(alpha: 0.45)
+              : theme.colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(10),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => _set(value + 1),
+            onLongPress: () => _escribir(context),
+            child: Container(
+              height: 58,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: hasStock
+                      ? theme.colorScheme.primary.withValues(alpha: 0.55)
+                      : theme.colorScheme.outline.withValues(alpha: 0.25),
                 ),
               ),
+              child: Stack(
+                children: [
+                  Positioned(
+                    left: 8,
+                    top: 5,
+                    child: Text(
+                      formatTalla(talla),
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.bottomCenter,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 5),
+                      child: Text(
+                        '$value',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: hasStock
+                              ? theme.colorScheme.onSurface
+                              : theme.hintColor,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (hasStock)
+                    Positioned(
+                      right: 0,
+                      top: 0,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () => _set(value - 1),
+                        child: SizedBox(
+                          width: 30,
+                          height: 28,
+                          child: Icon(Icons.remove_circle_outline,
+                              size: 16, color: theme.colorScheme.primary),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

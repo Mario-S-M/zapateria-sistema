@@ -84,20 +84,15 @@ class TicketPrintService {
   static Future<void> _mostrar(BuildContext context, PrintJob job,
       {bool directo = false}) async {
 
-    final granted = await _requestPermissions();
-    if (!granted) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text('Permisos Bluetooth requeridos para imprimir')),
-        );
-      }
-      return;
-    }
+    if (!await _asegurarPermisos(context)) return;
 
     if (!context.mounted) return;
 
-    final isEnabled = await FlutterBluetoothSerial.instance.isEnabled;
+    // Si el Bluetooth está apagado, Android pide encenderlo con un diálogo.
+    var isEnabled = await FlutterBluetoothSerial.instance.isEnabled;
+    if (isEnabled != true) {
+      isEnabled = await FlutterBluetoothSerial.instance.requestEnable();
+    }
     if (isEnabled != true) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -177,27 +172,62 @@ class TicketPrintService {
     }
   }
 
-  static Future<bool> _requestPermissions() async {
+  /// Permisos que Android exige para buscar impresoras y conectarse.
+  /// En Android 12+ son escaneo y conexión Bluetooth (más ubicación, porque el
+  /// manifest no declara neverForLocation); en versiones anteriores
+  /// permission_handler da por concedidos los Bluetooth nuevos y solo cuenta la ubicación.
+  static final _permisosAndroid = <Permission>[
+    Permission.bluetoothScan,
+    Permission.bluetoothConnect,
+    Permission.locationWhenInUse,
+  ];
+
+  /// Pide los permisos; si Android ya no deja preguntar (denegados de forma
+  /// permanente o revocados), explica y lleva a los ajustes de la app.
+  static Future<bool> _asegurarPermisos(BuildContext context) async {
     if (kIsWeb) return false;
-    if (!Platform.isAndroid && !Platform.isIOS) return false;
 
-    if (Platform.isAndroid) {
-      final statuses = await [
-        Permission.bluetooth,
-        Permission.bluetoothScan,
-        Permission.bluetoothConnect,
-        Permission.locationWhenInUse,
-        Permission.location,
-      ].request();
-      return statuses.values
-          .every((s) => s.isGranted || s.isLimited);
+    final lista = Platform.isAndroid
+        ? _permisosAndroid
+        : Platform.isIOS
+            ? [Permission.bluetooth]
+            : <Permission>[];
+    if (lista.isEmpty) return false;
+
+    final statuses = await lista.request();
+    bool ok(PermissionStatus s) => s.isGranted || s.isLimited;
+    if (statuses.values.every(ok)) return true;
+
+    if (!context.mounted) return false;
+    final bloqueado = statuses.values
+        .any((s) => s.isPermanentlyDenied || s.isRestricted);
+
+    if (bloqueado) {
+      final abrir = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Permisos de Bluetooth'),
+          content: const Text(
+              'Para imprimir, la app necesita los permisos "Dispositivos cercanos" '
+              '(Bluetooth) y "Ubicación". Android ya no los puede pedir desde aquí: '
+              'ábrelos en Ajustes → Permisos y actívalos.'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Cancelar')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Abrir ajustes')),
+          ],
+        ),
+      );
+      if (abrir == true) await openAppSettings();
+    } else if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Sin permisos de Bluetooth y ubicación no se puede imprimir')),
+      );
     }
-
-    if (Platform.isIOS) {
-      final status = await Permission.bluetooth.request();
-      return status.isGranted || status.isLimited;
-    }
-
     return false;
   }
 

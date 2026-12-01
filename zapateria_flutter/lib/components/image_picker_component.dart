@@ -24,16 +24,32 @@ class _MultiImagePickerComponentState extends State<MultiImagePickerComponent> {
 
   Future<void> _addImage() async {
     final picker = ImagePicker();
-    final xFile = await picker.pickImage(source: ImageSource.gallery, imageQuality: 85);
-    if (xFile == null || !mounted) return;
+    // Permite elegir varias fotos a la vez y las sube todas juntas.
+    final archivos = await picker.pickMultiImage(imageQuality: 85);
+    if (archivos.isEmpty || !mounted) return;
 
     setState(() => _uploading = true);
     try {
-      final url = await uploadService.uploadZapatoImage(xFile.path);
-      widget.onChanged([...widget.images, url]);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+      final resultados = await Future.wait(
+        archivos.map((x) async {
+          try {
+            return await uploadService.uploadZapatoImage(x.path);
+          } catch (_) {
+            return null;
+          }
+        }),
+      );
+      // Conserva el orden en que se eligieron.
+      final subidas = resultados.whereType<String>().toList();
+      if (subidas.isNotEmpty) widget.onChanged([...widget.images, ...subidas]);
+      final fallidas = archivos.length - subidas.length;
+      if (fallidas > 0 && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(fallidas == archivos.length
+              ? 'No se pudo subir ninguna foto'
+              : 'No se pudieron subir $fallidas de ${archivos.length} fotos'),
+          backgroundColor: Colors.red,
+        ));
       }
     } finally {
       if (mounted) setState(() => _uploading = false);
