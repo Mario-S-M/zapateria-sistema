@@ -299,7 +299,7 @@ class _ApartadoCard extends StatelessWidget {
                 child: Text(a.clienteNombre,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
               ),
               const SizedBox(width: 8),
               Container(
@@ -310,7 +310,7 @@ class _ApartadoCard extends StatelessWidget {
                   border: Border.all(color: estadoColor, width: 1.5),
                 ),
                 child: Text(estadoLabel,
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: estadoColor)),
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: estadoColor)),
               ),
             ],
           ),
@@ -327,7 +327,7 @@ class _ApartadoCard extends StatelessWidget {
                 if (activo)
                   Text('Saldo \$${formatPrice(a.saldo)}',
                       style: theme.textTheme.bodySmall
-                          ?.copyWith(color: Colors.red.shade700, fontWeight: FontWeight.w800)),
+                          ?.copyWith(color: Colors.red.shade700, fontWeight: FontWeight.w700)),
               ],
             ),
           ),
@@ -365,7 +365,7 @@ class _ApartadoCard extends StatelessWidget {
                 ),
               ),
             const Divider(height: 24),
-            Text('Abonos', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+            Text('Abonos', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
             if (a.abonos.isEmpty) const Text('Sin abonos todavía'),
             for (var n = 0; n < a.abonos.length; n++)

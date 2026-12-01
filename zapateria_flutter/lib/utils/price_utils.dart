@@ -18,3 +18,11 @@ double parsePrice(dynamic value) {
   }
   return 0.0;
 }
+
+/// "$358" si es un monto entero y "$358.50" si no. Para etiquetas compactas (tarjetas de producto).
+String formatPesoCorto(double price) {
+  final formato = price == price.truncateToDouble()
+      ? NumberFormat('#,##0', 'es_MX')
+      : NumberFormat('#,##0.00', 'es_MX');
+  return '\$${formato.format(price)}';
+}

@@ -183,7 +183,7 @@ class _AsesorScreenState extends State<AsesorScreen> {
                       style: Theme.of(context)
                           .textTheme
                           .titleLarge
-                          ?.copyWith(fontWeight: FontWeight.w800)),
+                          ?.copyWith(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 8),
                   const Text(
                     'Cuéntale qué busca el cliente. El asesor te dice qué preguntarle y, con lo que hay en existencia, te arma la lista para ofrecer.',
@@ -256,13 +256,13 @@ class _AsesorScreenState extends State<AsesorScreen> {
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 constraints: const BoxConstraints(maxWidth: 520),
                 decoration: BoxDecoration(
-                  color: m.delAgente ? t.paper : NeoColors.accent,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: t.ink, width: 2),
+                  color: m.delAgente ? t.paper : t.accent,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: m.delAgente ? t.border : t.accent, width: 1),
                 ),
                 child: Text(m.texto,
                     style: TextStyle(
-                        color: m.delAgente ? t.ink : NeoColors.inkLight)),
+                        color: m.delAgente ? t.ink : t.onAccent)),
               ),
             );
           },

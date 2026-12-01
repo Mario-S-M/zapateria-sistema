@@ -2,53 +2,52 @@
 name: Zapatería La Prodigiosa
 description: POS de mostrador para zapatería con modelo de consignación
 colors:
-  tinta-clara: "#181818"
-  tinta-oscura: "#F5F0E6"
+  tinta-clara: "#0F2342"
+  tinta-oscura: "#E8EEF9"
   papel-claro: "#FFFFFF"
-  papel-oscuro: "#232323"
-  fondo-claro: "#FBF3E4"
-  fondo-oscuro: "#121212"
-  acento: "#FFC800"
+  papel-oscuro: "#121C30"
+  fondo-claro: "#F3F6FB"
+  fondo-oscuro: "#0B1322"
+  borde-claro: "#D5DEEC"
+  borde-oscuro: "#273752"
+  texto-secundario-claro: "#5B6B85"
+  texto-secundario-oscuro: "#9AA9C2"
+  acento: "#1E56B8"
+  acento-tenue-claro: "#E6EEFB"
+  acento-tenue-oscuro: "#1B2B4A"
 typography:
   headline-large:
     fontFamily: "Roboto, sans-serif"
     fontSize: "28px"
-    fontWeight: 900
-    lineHeight: 1.2
+    fontWeight: 700
   headline-medium:
     fontFamily: "Roboto, sans-serif"
     fontSize: "24px"
-    fontWeight: 800
-    lineHeight: 1.2
+    fontWeight: 700
   headline-small:
     fontFamily: "Roboto, sans-serif"
     fontSize: "20px"
-    fontWeight: 800
-    lineHeight: 1.2
+    fontWeight: 600
   title-large:
     fontFamily: "Roboto, sans-serif"
     fontSize: "18px"
-    fontWeight: 800
-    lineHeight: 1.3
+    fontWeight: 600
   body-large:
     fontFamily: "Roboto, sans-serif"
     fontSize: "16px"
     fontWeight: 400
-    lineHeight: 1.4
   body-medium:
     fontFamily: "Roboto, sans-serif"
     fontSize: "14px"
     fontWeight: 400
-    lineHeight: 1.4
   body-small:
     fontFamily: "Roboto, sans-serif"
     fontSize: "12px"
     fontWeight: 400
-    lineHeight: 1.4
 rounded:
-  sm: "10px"
-  md: "16px"
-  lg: "20px"
+  sm: "8px"
+  md: "10px"
+  lg: "12px"
 spacing:
   xs: "4px"
   sm: "8px"
@@ -56,12 +55,12 @@ spacing:
 components:
   button-primary:
     backgroundColor: "{colors.acento}"
-    textColor: "{colors.tinta-clara}"
+    textColor: "#FFFFFF"
     rounded: "{rounded.sm}"
-    padding: "12px 24px"
+    height: "44px"
   card:
     backgroundColor: "{colors.papel-claro}"
-    rounded: "{rounded.lg}"
+    rounded: "{rounded.md}"
     padding: "12px"
   input-field:
     backgroundColor: "{colors.papel-claro}"
@@ -72,189 +71,81 @@ components:
 
 ## Overview
 
-**Creative North Star: "El Puesto de Feria"**
+**Creative North Star: "Azul Institucional"**
 
-*(Reemplaza al norte anterior, "El Cuaderno de Ventas" — sobrio y
-profesional. El negocio pidió explícitamente un giro hacia algo más bold y
-juguetón, con una referencia visual concreta: tarjetas tipo "sticker" con
-borde negro grueso y sombra dura, un acento amarillo saturado, tipografía
-chunky. Se preserva toda la función, datos y principios de producto de
-`PRODUCT.md` — solo cambia el lenguaje visual.)*
+*(Reemplaza a "El Puesto de Feria", el estilo neobrutalista anterior —bordes negros
+gruesos, sombras duras, esquinas muy redondas y acento amarillo—, que el negocio
+descartó por verse infantil. Se conserva toda la función, los datos y los principios
+de `PRODUCT.md`; solo cambia el lenguaje visual. Ver ADR-0003 en el vault.)*
 
-La interfaz se siente como el puesto de una feria bien organizada: cada
-producto vive en su propia tarjeta recortada, con borde negro grueso y una
-sombra dura que la hace sentir física, como una calcomanía pegada sobre un
-fondo cálido. Es bold sin perder función — los botones siguen siendo
-grandes, el contraste sigue siendo alto, y nada se sacrifica de la
-velocidad de venta en mostrador. El tono es divertido y memorable, no
-corporativo, pero sigue siendo una herramienta de trabajo diario: la
-energía vive en la forma (bordes, sombras, peso tipográfico), no en
-animación excesiva ni en desorden de color.
+La interfaz es sobria y profesional: superficies blancas sobre un fondo gris azulado
+muy claro, texto azul marino y un único azul de marca para toda acción primaria. La
+jerarquía la dan el tamaño, el peso y el espacio, no los adornos. Es una herramienta de
+trabajo diario en el mostrador: clara, rápida de escanear y predecible.
 
 **Key Characteristics:**
-- Neobrutalista: borde negro de 2px + sombra dura (offset 4px, sin blur) en
-  cada tarjeta — nunca sombra suave ni blur.
-- Un solo acento saturado (`Acento`, amarillo) para toda acción primaria —
-  sin segundo o tercer acento.
-- Fondo cálido (`Fondo`, crema en claro) en vez de blanco/gris neutro.
-- Tipografía Roboto con pesos elevados (800-900) en títulos — chunky,
-  sin ligereza.
-- Radios generosos (16-20px en tarjetas) — más redondeado que Material
-  estándar.
-- Paridad completa entre modo claro y oscuro, con la sombra recalibrada en
-  oscuro (ver Elevation & Depth).
+- Blanco y azul: superficies blancas, texto azul marino, acento azul `#1E56B8`.
+- Bordes finos de 1px en lugar de sombras; las tarjetas son planas.
+- Esquinas pequeñas: 8px en controles, 10px en tarjetas, 12px en diálogos y FAB.
+- Pesos tipográficos 600-700 en títulos; nada de 800-900.
+- Un solo acento. Los colores semánticos de estado se conservan (verde = efectivo,
+  azul = tarjeta, naranja = mixto, morado = inversionista, rojo = eliminar).
+- Paridad completa entre modo claro y oscuro.
 
 ## Colors
 
-### Primary (tinta)
-- **Tinta** (`#181818` claro / `#F5F0E6` oscuro): texto, bordes, iconos —
-  el color de mayor contraste en cada tema. Es también el color de la
-  sombra dura en modo claro.
+- **Tinta** (`#0F2342` claro / `#E8EEF9` oscuro): texto principal e iconos.
+- **Papel** (`#FFFFFF` / `#121C30`): superficie de tarjetas, barra superior y navegación.
+- **Fondo** (`#F3F6FB` / `#0B1322`): fondo de página.
+- **Borde** (`#D5DEEC` / `#273752`): bordes de 1px y divisores.
+- **Texto secundario** (`#5B6B85` / `#9AA9C2`): detalles, encabezados de tabla, ayudas.
+- **Acento** (`#1E56B8`): botones primarios, FAB, selección en navegación, precios, foco de
+  campos. El texto sobre el acento es siempre blanco. Igual en ambos temas.
+- **Acento tenue** (`#E6EEFB` / `#1B2B4A`): fondos suaves de selección y de la tabla de
+  precios por talla.
 
-### Secondary (acento)
-- **Acento** (`#FFC800`): único color saturado del sistema — FAB, botones
-  primarios, foco de campos, indicador de navegación seleccionada. Igual en
-  ambos temas.
-
-### Neutral
-- **Papel** (`#FFFFFF` claro / `#232323` oscuro): superficie de tarjetas.
-- **Fondo** (`#FBF3E4` claro / `#121212` oscuro): fondo de página —
-  cálido en claro, casi negro en oscuro (no un simple invertido del
-  papel).
-
-### Named Rules
-**La Regla del Acento Único.** Solo existe un color saturado (`Acento`).
-Los colores semánticos preexistentes (verde=efectivo, azul=tarjeta,
-naranja=mixto, morado=inversionista, rojo=eliminar) se conservan tal cual
-— son información de estado, no expresión de marca, y no cuentan contra
-esta regla.
-
-**La Regla de la Sombra Dura.** Toda sombra es un offset sólido de 4px sin
-blur (`BoxShadow(blurRadius: 0)`), nunca una sombra suave de Material. Es
-lo que hace que una tarjeta se sienta como una calcomanía recortada, no
-como una superficie flotando.
+**La Regla del Acento Único.** Solo hay un color de marca (el azul). El azul no se usa para
+decorar: marca acciones, selección y precios.
 
 ## Typography
 
-**Display/Body Font:** Roboto (sistema, sin fuente custom todavía — ver
-Do's and Don'ts).
-
-**Character:** Pesos elevados (800-900) en títulos para lograr una
-sensación "chunky"/bold sin necesitar una tipografía distinta; cuerpo de
-texto se mantiene regular (400) para no sacrificar legibilidad en listas
-largas.
-
-### Hierarchy
-- **Headline Large** (900, 28px): títulos de pantalla principales.
-- **Headline Medium** (800, 24px): subtítulos de sección.
-- **Headline Small** (800, 20px): encabezados de tarjeta o diálogo,
-  título de AppBar.
-- **Title Large** (800, 18px): títulos de lista/ítem destacado.
-- **Body Large/Medium/Small** (400, 16/14/12px): sin cambio de peso —
-  el contraste chunky vive en los títulos, no en el cuerpo.
+Roboto (sistema). Títulos con peso 600-700; cuerpo en 400. Cifras de precio con
+`tabularFigures` en tablas para que los montos alineen a la derecha.
 
 ## Layout
 
-Sin cambios respecto a la versión anterior: navegación adaptativa por
-ancho (`BottomNavigationBar` compacto / `NavigationRail` extendido en
-web), contenido en `IndexedStack`. Gap más consistente ahora: 8px entre
-elementos pequeños, 16-20px de margen entre tarjetas (antes 8px — se
-agrandó para que la sombra dura de cada tarjeta tenga espacio para leerse
-sin solaparse con la siguiente).
+Navegación adaptativa por ancho: barra inferior en celular, barra lateral en web. Contenido
+en `IndexedStack`. Espaciado base de 4px; separación de 16px entre tarjetas.
 
 ## Elevation & Depth
 
-**Sombra dura, no Material.** Cada `NeoCard` (`lib/components/neo_style.dart`)
-lleva borde de 2px en `Tinta` + `BoxShadow(offset: (4,4), blurRadius: 0)`.
-En modo oscuro la sombra no puede ser negra pura sobre un fondo ya casi
-negro — usa un tono que sigue leyéndose contra `Fondo` oscuro (ver
-`NeoTheme.shadow` en el código).
-
-Todas las tarjetas de la app usan `NeoCard` (no solo `zapatos_screen.dart`)
-— no queda ningún `Card` de Material plano sin la sombra dura. El
-`CardThemeData` global se mantiene como red de seguridad para cualquier
-`Card` nuevo que se agregue sin usar `NeoCard` explícitamente, pero ya no
-es el tratamiento por defecto real de ninguna pantalla existente.
-
-### Named Rules
-**La Regla de la Sombra Dura.** (repetida de Colors — aplica aquí
-literalmente al valor de `boxShadow`.)
-
-## Shapes
-
-Radios más generosos que la versión Material anterior: `10px` (botones,
-campos, chips), `20px` (`NeoCard`, en toda tarjeta de la app). La navbar
-móvil (dock flotante) también usa 20px para sentirse parte del mismo
-sistema que las tarjetas.
+Planas. La separación la dan el borde de 1px y el contraste blanco sobre fondo azulado; no se
+usan sombras. Esto aplica a todo `NeoCard` (`lib/components/neo_style.dart`; el prefijo "Neo"
+es histórico).
 
 ## Components
 
-### Buttons
-- **Shape:** radio 10-12px, borde de 2px en `Tinta` en todos los botones
-  (elevated, filled, outlined).
-- **Primary:** fondo `Acento`, texto `Tinta`, peso 800.
-- **FAB:** mismo tratamiento — fondo `Acento`, borde `Tinta`.
+**Tarjeta de calzado** (`lib/screens/zapatos_screen.dart`): foto, nombre, modelo · categoría,
+precio, colores y acciones. Si el zapato tiene precios por talla, una mini tabla
+"Talla → Precio" en azul tenue. Acción principal **Agregar** (azul, 44-48px) junto al botón de
+Inventario; Editar y Eliminar van en el menú "⋮". En la cuadrícula de la web la foto tiene
+altura fija para que fotos y botones queden alineados por fila.
 
-### Cards / Containers
-- **`NeoCard`** (`lib/components/neo_style.dart`): borde 2px + sombra dura
-  offset — el único tratamiento de tarjeta en la app, en todas las
-  pantallas.
+**Botones**: primario azul con texto blanco; secundario con borde azul; 8px de radio; 44px de
+alto mínimo.
 
-### Inputs / Fields
-- **Style:** relleno `Papel`, borde 2px `Tinta`, radio 14px.
-- **Focus:** borde `Acento`, grosor 3px.
+**Campos**: fondo blanco, borde de 1px, 8px de radio; foco en azul de 2px.
 
-### Navigation
-- **Mobile:** dock flotante — `NavigationBar` (Material 3) dentro de un
-  `Container` con margen, esquinas de 20px, borde 2px y sombra dura, igual
-  que una `NeoCard`. Indicador del ítem seleccionado: píldora `Acento` con
-  borde `Tinta`.
-- **Web/tablet:** `NavigationRail`, indicador `Acento` con el mismo borde
-  bordeado, y una sombra dura hacia el contenido (offset horizontal) en el
-  borde derecho del rail.
-
-### Chips / Badges
-- Chips genéricos (filtros, categorías): borde 1.5px `Tinta`, fondo
-  `Acento` cuando están seleccionados.
-- Badges de estado semántico (`_TipoBadge`, método de pago en Ventas):
-  **sin cambios** — mantienen sus colores pastel propios
-  (verde/azul/naranja/morado), no se tocaron.
-
-### NeoIconButton (`lib/components/neo_style.dart`)
-Reemplaza al `IconButton` plano en filas de acciones de tarjeta (editar,
-carrito, inventario, eliminar): caja de 40×40 con borde 2px `Tinta`,
-esquinas de 10px. Úsalo en vez de `IconButton` desnudo dentro de una
-`NeoCard` o cualquier fila de acciones nueva.
-
-### ColorCircle / ColorPickerGrid (componente de dominio)
-Sin cambios — sigue representando el color de un zapato como círculo
-sólido o partido en dos mitades para combinaciones. No se tocó porque ya
-funcionaba bien y no es parte del lenguaje "chrome" (botones/tarjetas/nav)
-que cambió.
+**Navegación**: indicador azul tenue con icono y etiqueta en azul.
 
 ## Do's and Don'ts
 
-### Do:
-- **Do** usar `NeoCard` y `NeoIconButton` (`lib/components/neo_style.dart`)
-  para cualquier tarjeta o botón de ícono nuevo — no dupliques el patrón
-  con estilos inline.
-- **Do** mantener el acento amarillo único para toda acción primaria.
-- **Do** conservar los colores semánticos de estado (verde/azul/naranja/
-  morado/rojo) tal como están — no son parte de la regla del acento único.
-- **Do** priorizar botones y campos grandes, fáciles de tocar rápido en el
-  mostrador — la energía visual nunca debe costar velocidad de venta.
-- **Do** verificar overflow al agregar texto largo junto a un badge/chip:
-  el peso tipográfico más alto ocupa más espacio que antes (ver el fix de
-  `_MobileTitle` en `ventas_screen.dart`, envuelto en `Flexible`).
+**Do**
+- Usa el azul solo para acciones, selección y precios.
+- Mantén bordes de 1px y radios de 8-10px.
+- Alinea montos a la derecha y usa cifras tabulares.
 
-### Don't:
-- **Don't** usar sombras suaves de Material (`elevation` > 0 sin borde) —
-  todo es plano + borde, o borde + sombra dura. Nunca sombra difuminada.
-- **Don't** introducir un segundo color saturado — la regla del acento
-  único se mantiene, solo cambió de azul a amarillo.
-- **Don't** sacrificar contraste o tamaño de toque por el look bold — sigue
-  siendo una herramienta de trabajo real, no una app infantil de verdad.
-- **Don't** inventar una fuente custom sin evaluarlo — hoy sigue siendo
-  Roboto con pesos altos; una fuente redondeada tipo "Fredoka" sería un
-  paso natural si se quiere ir más lejos, pero implica agregar una
-  dependencia (`google_fonts`) y no se hizo en esta pasada.
+**Don't**
+- No uses sombras duras, bordes gruesos ni radios mayores de 12px.
+- No agregues un segundo color de marca.
+- No uses pesos 800-900 ni amarillo como acento.

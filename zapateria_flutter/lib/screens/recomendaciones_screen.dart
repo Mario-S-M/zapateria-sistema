@@ -171,7 +171,7 @@ class _RecomendacionesScreenState extends State<RecomendacionesScreen> {
     Widget titulo(String texto) => SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
-            child: Text(texto, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+            child: Text(texto, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
           ),
         );
 
@@ -282,7 +282,7 @@ class _TarjetaZapatoState extends State<_TarjetaZapato> {
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(item.nombre, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+            Text(item.nombre, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
             Text(
               [item.modelo, if (item.categoria != null) item.categoria!].join(' · '),
               maxLines: 1,

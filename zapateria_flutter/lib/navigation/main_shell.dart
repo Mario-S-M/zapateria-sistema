@@ -76,10 +76,7 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     final t = NeoTheme.of(context);
-    final indicatorShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(10),
-      side: BorderSide(color: t.ink, width: 2),
-    );
+    final indicatorShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(8));
 
     if (kIsWeb) {
       return Scaffold(
@@ -87,9 +84,8 @@ class _MainShellState extends State<MainShell> {
           children: [
             Container(
               decoration: BoxDecoration(
-                color: t.bg,
-                border: Border(right: BorderSide(color: t.ink, width: 2)),
-                boxShadow: [BoxShadow(color: t.shadow, offset: const Offset(4, 0), blurRadius: 0)],
+                color: t.paper,
+                border: Border(right: BorderSide(color: t.border, width: 1)),
               ),
               child: NavigationRail(
                 selectedIndex: _currentIndex,
@@ -97,16 +93,16 @@ class _MainShellState extends State<MainShell> {
                 extended: true,
                 minExtendedWidth: 200,
                 backgroundColor: Colors.transparent,
-                indicatorColor: NeoColors.accent,
+                indicatorColor: t.accentSoft,
                 indicatorShape: indicatorShape,
-                selectedIconTheme: IconThemeData(color: t.ink),
-                unselectedIconTheme: IconThemeData(color: t.ink.withOpacity(0.4)),
+                selectedIconTheme: IconThemeData(color: t.accent),
+                unselectedIconTheme: IconThemeData(color: t.muted),
                 selectedLabelTextStyle: TextStyle(
-                  color: t.ink,
-                  fontWeight: FontWeight.w800,
+                  color: t.accent,
+                  fontWeight: FontWeight.w600,
                   fontSize: 14,
                 ),
-                unselectedLabelTextStyle: TextStyle(color: t.ink.withOpacity(0.6), fontSize: 14),
+                unselectedLabelTextStyle: TextStyle(color: t.muted, fontSize: 14),
                 destinations: List.generate(
                   _icons.length,
                   (i) => NavigationRailDestination(
@@ -133,34 +129,31 @@ class _MainShellState extends State<MainShell> {
         children: _pagesActuales,
       ),
       bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+        top: false,
         child: Container(
           decoration: BoxDecoration(
             color: t.paper,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: t.ink, width: 2),
-            boxShadow: [BoxShadow(color: t.shadow, offset: const Offset(4, 4), blurRadius: 0)],
+            border: Border(top: BorderSide(color: t.border, width: 1)),
           ),
-          clipBehavior: Clip.antiAlias,
           child: NavigationBar(
             selectedIndex: _currentIndex,
             onDestinationSelected: (i) => setState(() => _currentIndex = i),
             backgroundColor: Colors.transparent,
             elevation: 0,
-            indicatorColor: NeoColors.accent,
+            indicatorColor: t.accentSoft,
             indicatorShape: indicatorShape,
             labelTextStyle: WidgetStateProperty.resolveWith(
               (states) => TextStyle(
                 fontSize: 11,
-                fontWeight: states.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w500,
-                color: t.ink,
+                fontWeight: states.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w500,
+                color: states.contains(WidgetState.selected) ? t.accent : t.muted,
               ),
             ),
             destinations: List.generate(
               _icons.length,
               (i) => NavigationDestination(
-                icon: Icon(_icons[i], color: t.ink.withOpacity(0.5)),
-                selectedIcon: Icon(_icons[i], color: t.ink),
+                icon: Icon(_icons[i], color: t.muted),
+                selectedIcon: Icon(_icons[i], color: t.accent),
                 label: _labels[i],
               ),
             ),

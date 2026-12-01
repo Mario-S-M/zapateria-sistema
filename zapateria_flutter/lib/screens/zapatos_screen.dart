@@ -1,3 +1,4 @@
+import 'dart:ui' show FontFeature;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -11,6 +12,8 @@ import 'package:zapateria_flutter/screens/inventario_screen.dart';
 import 'package:zapateria_flutter/services/inventario_service.dart';
 import 'package:zapateria_flutter/utils/talla_converter.dart';
 import 'package:zapateria_flutter/utils/tallas_zapato.dart';
+import 'package:zapateria_flutter/utils/tarifas_talla.dart';
+import 'package:zapateria_flutter/utils/busqueda_guardada.dart';
 import 'package:zapateria_flutter/components/zapato_image.dart';
 import 'package:zapateria_flutter/components/color_circle.dart';
 import 'package:zapateria_flutter/components/neo_style.dart';
@@ -30,6 +33,7 @@ class _ZapatosScreenState extends State<ZapatosScreen> {
   bool _loading = true;
   String? _error;
   String _searchQuery = '';
+  final TextEditingController _searchController = TextEditingController();
   int _page = 0;
   static const int _perPage = 12;
   final ScrollController _scrollController = ScrollController();
@@ -51,8 +55,25 @@ class _ZapatosScreenState extends State<ZapatosScreen> {
   @override
   void initState() {
     super.initState();
+    _restoreSearch();
     _loadZapatos();
     _loadCatalogs();
+  }
+
+  /// Recupera lo que se había buscado, para que no se borre al recargar la página.
+  Future<void> _restoreSearch() async {
+    final guardada = await BusquedaGuardada.leer();
+    if (!mounted || guardada.isEmpty) return;
+    _searchController.text = guardada;
+    _searchQuery = guardada;
+    if (_zapatos.isNotEmpty) _applyFilter();
+    setState(() {});
+  }
+
+  void _setSearch(String v) {
+    setState(() => _searchQuery = v);
+    _applyFilter();
+    BusquedaGuardada.guardar(v);
   }
 
   Future<void> _loadZapatos() async {
@@ -106,6 +127,7 @@ class _ZapatosScreenState extends State<ZapatosScreen> {
   @override
   void dispose() {
     _scrollController.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -396,19 +418,23 @@ class _ZapatosScreenState extends State<ZapatosScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
             child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                boxShadow: [BoxShadow(color: NeoTheme.of(context).shadow, offset: const Offset(4, 4), blurRadius: 0)],
-              ),
               child: TextField(
-                decoration: const InputDecoration(
+                controller: _searchController,
+                decoration: InputDecoration(
                   hintText: 'Buscar por nombre, modelo o código...',
-                  prefixIcon: Icon(Icons.search),
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: _searchQuery.isEmpty
+                      ? null
+                      : IconButton(
+                          icon: const Icon(Icons.close),
+                          tooltip: 'Borrar búsqueda',
+                          onPressed: () {
+                            _searchController.clear();
+                            _setSearch('');
+                          },
+                        ),
                 ),
-                onChanged: (v) {
-                  setState(() => _searchQuery = v);
-                  _applyFilter();
-                },
+                onChanged: _setSearch,
               ),
             ),
           ),
@@ -432,7 +458,7 @@ class _ZapatosScreenState extends State<ZapatosScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showForm(context, null),
         icon: const Icon(Icons.add),
-        label: const Text('Nuevo', style: TextStyle(fontWeight: FontWeight.w800)),
+        label: const Text('Nuevo', style: TextStyle(fontWeight: FontWeight.w700)),
       ),
       bottomNavigationBar: (!_loading && _error == null && _filtered.isNotEmpty && _totalPages > 1)
           ? _buildPaginator(theme)
@@ -527,15 +553,15 @@ class _ZapatosScreenState extends State<ZapatosScreen> {
     final items = _paginated;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = (constraints.maxWidth / 240).floor().clamp(2, 7);
+        final columns = (constraints.maxWidth / 260).floor().clamp(2, 6);
         return GridView.builder(
           controller: _scrollController,
           padding: const EdgeInsets.all(16),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
-            childAspectRatio: 0.68,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
+            mainAxisExtent: 470,
+            crossAxisSpacing: 16,
+            mainAxisSpacing: 16,
           ),
           itemCount: items.length,
           itemBuilder: (context, index) {
@@ -555,30 +581,277 @@ class _ZapatosScreenState extends State<ZapatosScreen> {
   }
 }
 
-/// Precio para mostrar en la tarjeta: "$280" o, si el zapato tiene precios por talla, "$140 - $200".
-String _textoPrecio(ZapatoModel zapato, TipoPrecio tipoPrecio) {
-  final List<double> precios;
-  switch (tipoPrecio) {
-    case TipoPrecio.publico:
-      precios = zapato.preciosPublico;
-      break;
-    case TipoPrecio.mayorista:
-      precios = zapato.preciosCompra.map((p) => p * 1.3).toList();
-      break;
-    case TipoPrecio.inversionista:
-      precios = zapato.preciosCompra.map((p) => p * 1.2).toList();
-      break;
+// ── Tarjeta de calzado ───────────────────────────────────────────────────────────
+//
+// Jerarquía (de lo más a lo menos importante para el vendedor en el mostrador):
+//   1. Nombre y precio (qué es y cuánto cuesta). Con precio por talla, una mini tabla
+//      "Talla → Precio" para no tener que abrir el formulario de edición.
+//   2. Colores disponibles.
+//   3. Acción principal: Agregar. Junto a ella, Inventario.
+//   4. Acciones poco frecuentes (Editar, Eliminar) en el menú "⋮".
+
+enum _AccionZapato { editar, eliminar }
+
+/// Menú "⋮" con Editar y Eliminar. Agregar al carrito e Inventario siempre están a la vista.
+class _MenuZapato extends StatelessWidget {
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  const _MenuZapato({required this.onEdit, required this.onDelete});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NeoTheme.of(context);
+    return SizedBox(
+      width: 40,
+      height: 40,
+      child: PopupMenuButton<_AccionZapato>(
+        tooltip: 'Más acciones',
+        padding: EdgeInsets.zero,
+        icon: Icon(Icons.more_vert, color: t.muted),
+        color: t.paper,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+          side: BorderSide(color: t.border),
+        ),
+        onSelected: (accion) {
+          switch (accion) {
+            case _AccionZapato.editar:
+              onEdit();
+              break;
+            case _AccionZapato.eliminar:
+              onDelete();
+              break;
+          }
+        },
+        itemBuilder: (_) => [
+          const PopupMenuItem(
+            value: _AccionZapato.editar,
+            child: Row(children: [Icon(Icons.edit_outlined, size: 20), SizedBox(width: 12), Text('Editar')]),
+          ),
+          PopupMenuItem(
+            value: _AccionZapato.eliminar,
+            child: Row(children: [
+              Icon(Icons.delete_outline, size: 20, color: Colors.red.shade700),
+              const SizedBox(width: 12),
+              Text('Eliminar', style: TextStyle(color: Colors.red.shade700)),
+            ]),
+          ),
+        ],
+      ),
+    );
   }
-  var min = precios.first;
-  var max = precios.first;
-  for (final p in precios) {
-    if (p < min) min = p;
-    if (p > max) max = p;
-  }
-  if (min == max) return '\$${formatPrice(min)}';
-  return '\$${formatPrice(min)} - \$${formatPrice(max)}';
 }
 
+/// Nombre y modelo · categoría, con el menú de acciones a la derecha.
+class _TituloZapato extends StatelessWidget {
+  final ZapatoModel zapato;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  const _TituloZapato({required this.zapato, required this.onEdit, required this.onDelete});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final detalle = [
+      zapato.modelo,
+      if (zapato.categoria != null) zapato.categoria!.nombre,
+    ].join('  ·  ');
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  zapato.nombre,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.2),
+                ),
+                const SizedBox(height: 2),
+                Wrap(
+                  spacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      detalle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor),
+                    ),
+                    if (zapato.horma != Horma.normal) _HormaBadge(horma: zapato.horma),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        _MenuZapato(onEdit: onEdit, onDelete: onDelete),
+      ],
+    );
+  }
+}
+
+/// Precio del zapato. Un solo precio: el monto grande y debajo sus tallas. Precio por talla:
+/// mini tabla "Talla → Precio" para verlo sin abrir el formulario de edición.
+class _PrecioZapato extends StatelessWidget {
+  final ZapatoModel zapato;
+  final TipoPrecio tipoPrecio;
+  final int maxFilas;
+
+  const _PrecioZapato({required this.zapato, required this.tipoPrecio, this.maxFilas = 4});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tarifas = tarifasPorTalla(zapato, tipoPrecio);
+
+    if (tarifas.length == 1) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            formatPesoCorto(tarifas.first.precio),
+            style: theme.textTheme.titleLarge?.copyWith(
+              color: NeoTheme.of(context).accent,
+              fontWeight: FontWeight.w700,
+              height: 1.1,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'Tallas ${tarifas.first.tallas}',
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor, fontWeight: FontWeight.w600),
+          ),
+        ],
+      );
+    }
+    return _TablaPrecios(tarifas: tarifas, maxFilas: maxFilas);
+  }
+}
+
+class _TablaPrecios extends StatelessWidget {
+  final List<TarifaTalla> tarifas;
+  final int maxFilas;
+
+  const _TablaPrecios({required this.tarifas, required this.maxFilas});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final t = NeoTheme.of(context);
+    final visibles = tarifas.take(maxFilas).toList();
+    final ocultas = tarifas.length - visibles.length;
+    final encabezado = theme.textTheme.labelSmall?.copyWith(color: theme.hintColor, fontWeight: FontWeight.w600);
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+      decoration: BoxDecoration(
+        color: t.accentSoft,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [Text('Talla', style: encabezado), const Spacer(), Text('Precio', style: encabezado)]),
+          const SizedBox(height: 2),
+          for (final tarifa in visibles)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      tarifa.tallas,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  Text(
+                    formatPesoCorto(tarifa.precio),
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: t.accent,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (ocultas > 0)
+            Text('+$ocultas más', style: encabezado),
+        ],
+      ),
+    );
+  }
+}
+
+/// Puntos de color (hasta [max]) y "+N" si hay más.
+class _ColoresZapato extends StatelessWidget {
+  final List<ZapatoColorModel> colores;
+  final double size;
+  final int max;
+
+  const _ColoresZapato({required this.colores, this.size = 20, this.max = 6});
+
+  @override
+  Widget build(BuildContext context) {
+    if (colores.isEmpty) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final visibles = colores.take(max).toList();
+    final ocultos = colores.length - visibles.length;
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        for (final zc in visibles) ColorCircle(color: zc.color, size: size),
+        if (ocultos > 0)
+          Text('+$ocultos', style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700)),
+      ],
+    );
+  }
+}
+
+/// Acción principal (Agregar) a todo lo ancho, con Inventario al lado.
+class _AccionesZapato extends StatelessWidget {
+  final double alto;
+  final VoidCallback onAddToCart;
+  final VoidCallback onInventario;
+
+  const _AccionesZapato({required this.alto, required this.onAddToCart, required this.onInventario});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: SizedBox(
+            height: alto,
+            child: ElevatedButton.icon(
+              onPressed: onAddToCart,
+              icon: const Icon(Icons.add_shopping_cart, size: 20),
+              label: const Text('Agregar'),
+              style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12)),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        NeoIconButton(icon: Icons.inventory_2_outlined, tooltip: 'Inventario', size: alto, onTap: onInventario),
+      ],
+    );
+  }
+}
+
+/// Tarjeta de la lista (celular): foto a la izquierda, datos a la derecha, acciones abajo.
 class _ZapatoCard extends StatelessWidget {
   final ZapatoModel zapato;
   final TipoPrecio tipoPrecio;
@@ -598,24 +871,23 @@ class _ZapatoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final precioTexto = _textoPrecio(zapato, tipoPrecio);
-
     return Container(
       margin: const EdgeInsets.only(bottom: 20, right: 4),
       decoration: neoCardDecoration(context),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  width: 80, height: 80,
+                  width: 104,
+                  height: 104,
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: NeoTheme.of(context).ink, width: 2),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: NeoTheme.of(context).border),
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: _ZapatoCarousel(fotos: _getEffectiveFotos(zapato), borderRadius: BorderRadius.zero),
@@ -625,50 +897,20 @@ class _ZapatoCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(zapato.nombre, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-                      Text(zapato.modelo, style: theme.textTheme.bodySmall),
-                      Text('Tallas ${zapato.rangoTallas}', style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700)),
-                      Text(precioTexto, style: theme.textTheme.titleMedium?.copyWith(color: Colors.green.shade700, fontWeight: FontWeight.w800)),
+                      _TituloZapato(zapato: zapato, onEdit: onEdit, onDelete: onDelete),
+                      const SizedBox(height: 6),
+                      _PrecioZapato(zapato: zapato, tipoPrecio: tipoPrecio, maxFilas: 4),
                     ],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-            Container(height: 2, color: NeoTheme.of(context).ink.withOpacity(0.08)),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                NeoIconButton(icon: Icons.edit, tooltip: 'Editar', onTap: onEdit),
-                const SizedBox(width: 8),
-                NeoIconButton(icon: Icons.shopping_cart, tooltip: 'Carrito', onTap: onAddToCart),
-                const SizedBox(width: 8),
-                NeoIconButton(icon: Icons.inventory_2_outlined, tooltip: 'Inventario', onTap: onInventario),
-                const SizedBox(width: 8),
-                NeoIconButton(icon: Icons.delete_outline, iconColor: Colors.red.shade700, onTap: onDelete),
-              ],
-            ),
             if (zapato.colores.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 4,
-                runSpacing: 4,
-                children: zapato.colores.map((zc) => ColorCircle(color: zc.color, size: 24)).toList(),
-              ),
+              const SizedBox(height: 12),
+              _ColoresZapato(colores: zapato.colores, size: 22, max: 8),
             ],
-            if (zapato.horma != Horma.normal || zapato.categoria != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Wrap(
-                  spacing: 6,
-                  children: [
-                    if (zapato.horma != Horma.normal)
-                      _HormaBadge(horma: zapato.horma),
-                    if (zapato.categoria != null)
-                      Text('Categoría: ${zapato.categoria!.nombre}', style: theme.textTheme.bodySmall),
-                  ],
-                ),
-              ),
+            const SizedBox(height: 12),
+            _AccionesZapato(alto: 48, onAddToCart: onAddToCart, onInventario: onInventario),
           ],
         ),
       ),
@@ -676,6 +918,7 @@ class _ZapatoCard extends StatelessWidget {
   }
 }
 
+/// Tarjeta de la cuadrícula (web): foto arriba, datos en medio y acciones ancladas abajo.
 class _ZapatoGridCard extends StatelessWidget {
   final ZapatoModel zapato;
   final TipoPrecio tipoPrecio;
@@ -695,124 +938,38 @@ class _ZapatoGridCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final precioTexto = _textoPrecio(zapato, tipoPrecio);
-
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: neoCardDecoration(context),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            flex: 5,
-            child: _ZapatoCarousel(
-              fotos: _getEffectiveFotos(zapato),
-              borderRadius: BorderRadius.zero,
-            ),
+          // Foto de altura fija: en una fila todas las fotos y todos los botones quedan alineados.
+          SizedBox(
+            height: 170,
+            child: _ZapatoCarousel(fotos: _getEffectiveFotos(zapato), borderRadius: BorderRadius.zero),
           ),
+          Container(height: 1, color: NeoTheme.of(context).border),
           Expanded(
-            flex: 4,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+              padding: const EdgeInsets.fromLTRB(12, 8, 8, 12),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    zapato.nombre,
-                    style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  _TituloZapato(zapato: zapato, onEdit: onEdit, onDelete: onDelete),
+                  const SizedBox(height: 8),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: _PrecioZapato(zapato: zapato, tipoPrecio: tipoPrecio, maxFilas: 3),
                   ),
-                  // Modelo y numeración en una sola línea para no ganar altura en la cuadrícula.
-                  Text.rich(
-                    TextSpan(
-                      style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor),
-                      children: [
-                        TextSpan(text: zapato.modelo),
-                        const TextSpan(text: '  ·  '),
-                        TextSpan(
-                          text: 'Tallas ${zapato.rangoTallas}',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: theme.textTheme.bodySmall?.color,
-                          ),
-                        ),
-                      ],
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  Text(
-                    precioTexto,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: Colors.green.shade700,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  if (zapato.categoria != null)
-                    Text(
-                      zapato.categoria!.nombre,
-                      style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  if (zapato.colores.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Wrap(
-                        spacing: 3,
-                        children: zapato.colores.take(6).map((zc) => ColorCircle(color: zc.color, size: 14)).toList(),
-                      ),
-                    ),
+                  if (zapato.colores.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    _ColoresZapato(colores: zapato.colores, size: 18, max: 6),
+                  ],
                   const Spacer(),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: onEdit,
-                          style: OutlinedButton.styleFrom(
-                            padding: EdgeInsets.zero,
-                            minimumSize: const Size(0, 30),
-                          ),
-                          child: const Icon(Icons.edit, size: 15),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: onAddToCart,
-                          style: ElevatedButton.styleFrom(
-                            padding: EdgeInsets.zero,
-                            minimumSize: const Size(0, 30),
-                          ),
-                          child: const Icon(Icons.shopping_cart, size: 15),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      SizedBox(
-                        width: 30,
-                        height: 30,
-                        child: IconButton(
-                          padding: EdgeInsets.zero,
-                          icon: const Icon(Icons.inventory_2_outlined, size: 18),
-                          tooltip: 'Inventario',
-                          onPressed: onInventario,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      SizedBox(
-                        width: 30,
-                        height: 30,
-                        child: IconButton(
-                          padding: EdgeInsets.zero,
-                          icon: const Icon(Icons.delete_outline, color: Colors.red, size: 18),
-                          onPressed: onDelete,
-                        ),
-                      ),
-                    ],
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: _AccionesZapato(alto: 44, onAddToCart: onAddToCart, onInventario: onInventario),
                   ),
                 ],
               ),

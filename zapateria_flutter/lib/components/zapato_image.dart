@@ -70,7 +70,7 @@ class ZapatoImage extends StatelessWidget {
       decoration: BoxDecoration(
         color: t.bg,
         borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(color: t.ink.withOpacity(0.15), width: 2),
+        border: Border.all(color: t.border, width: 1),
       ),
       child: Center(
         child: SizedBox(
@@ -90,7 +90,7 @@ class ZapatoImage extends StatelessWidget {
       decoration: BoxDecoration(
         color: t.bg,
         borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(color: t.ink.withOpacity(0.25), width: 2),
+        border: Border.all(color: t.border, width: 1),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
