@@ -1,4 +1,3 @@
-import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:zapateria_flutter/components/color_circle.dart';
@@ -90,6 +89,7 @@ class _AgregarSheetState extends State<_AgregarSheet> {
         ..preseleccionarColorUnico();
       if (widget.tallaInicial != null) _sel.preseleccionarTalla(widget.tallaInicial!);
       _cargando = false;
+      _dialInicial();
     });
   }
 
@@ -160,26 +160,15 @@ class _AgregarSheetState extends State<_AgregarSheet> {
                     Wrap(spacing: 8, runSpacing: 8, children: [for (final c in _z.colores) _chipColor(c, theme, t)]),
                   ],
                   const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      Text('Talla', style: theme.textTheme.titleSmall),
-                      const Spacer(),
-                      _selectorSistema(t),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(spacing: 8, runSpacing: 8, children: [for (final talla in _tallas) _celdaTalla(talla, theme, t)]),
+                  _selectorTalla(theme, t),
                   if (!_cargando && _sel.sinInventario) ...[
                     const SizedBox(height: 8),
                     Text('Este producto no tiene inventario registrado: no se controla el stock.',
                         style: theme.textTheme.bodySmall),
                   ],
                   if (_sel.cantidades.isNotEmpty) ...[
-                    const SizedBox(height: 18),
-                    Text('Tu selección', style: theme.textTheme.titleSmall),
-                    const SizedBox(height: 4),
-                    for (final e in (_sel.cantidades.entries.toList()..sort((a, b) => a.key.compareTo(b.key))))
-                      _filaSeleccion(e.key, e.value, theme, t),
+                    const SizedBox(height: 14),
+                    _resumen(theme, t),
                   ],
                 ],
               ),
@@ -243,7 +232,10 @@ class _AgregarSheetState extends State<_AgregarSheet> {
             padding: const EdgeInsets.only(left: 4),
             child: InkWell(
               borderRadius: BorderRadius.circular(8),
-              onTap: () => setState(() => _sistema = s),
+              onTap: () => setState(() {
+                _sistema = s;
+                _ponerDial(_dial);
+              }),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
@@ -301,103 +293,214 @@ class _AgregarSheetState extends State<_AgregarSheet> {
     );
   }
 
-  Widget _celdaTalla(double talla, ThemeData theme, NeoTheme t) {
-    final cantidad = _sel.cantidades[talla] ?? 0;
-    final elegida = cantidad > 0;
-    final habilitada = _cargando || _sel.tallaHabilitada(talla);
-    final stock = _cargando || _sel.sinInventario
+  // ── Selector de talla: un solo control en lugar de una cuadrícula de botones ──
+
+  double? _dial;
+  final _tallaCtrl = TextEditingController();
+  final _tallaFoco = FocusNode();
+
+  @override
+  void dispose() {
+    _tallaCtrl.dispose();
+    _tallaFoco.dispose();
+    super.dispose();
+  }
+
+  bool _habilitada(double talla) => _cargando || _sel.tallaHabilitada(talla);
+
+  void _ponerDial(double? talla) {
+    _dial = talla;
+    _tallaCtrl.text = talla == null ? '' : _etiquetaTalla(talla);
+  }
+
+  /// La talla en la que arranca el selector: la escaneada, o la primera que sí hay.
+  void _dialInicial() {
+    final inicial = widget.tallaInicial;
+    if (inicial != null && _tallas.contains(inicial)) {
+      _ponerDial(inicial);
+      return;
+    }
+    _ponerDial(_tallas.cast<double?>().firstWhere((x) => _habilitada(x!), orElse: () => null));
+  }
+
+  /// Salta a la talla anterior/siguiente que se pueda elegir (se saltan las agotadas).
+  void _mover(int paso) {
+    final lista = _tallas;
+    var i = _dial == null ? (paso > 0 ? -1 : lista.length) : lista.indexOf(_dial!);
+    for (i += paso; i >= 0 && i < lista.length; i += paso) {
+      if (_habilitada(lista[i])) {
+        HapticFeedback.selectionClick();
+        setState(() => _ponerDial(lista[i]));
+        return;
+      }
+    }
+  }
+
+  bool _hayMas(int paso) {
+    final lista = _tallas;
+    var i = _dial == null ? (paso > 0 ? -1 : lista.length) : lista.indexOf(_dial!);
+    for (i += paso; i >= 0 && i < lista.length; i += paso) {
+      if (_habilitada(lista[i])) return true;
+    }
+    return false;
+  }
+
+  /// El vendedor teclea la talla: si existe, el selector se mueve a ella.
+  void _tecleada(String texto) {
+    final limpio = texto.trim().replaceAll(',', '.');
+    for (final talla in _tallas) {
+      if (_etiquetaTalla(talla) == limpio || _num(double.tryParse(limpio) ?? -1) == _etiquetaTalla(talla)) {
+        setState(() => _dial = talla);
+        return;
+      }
+    }
+    setState(() => _dial = null);
+  }
+
+  Widget _selectorTalla(ThemeData theme, NeoTheme t) {
+    final talla = _dial;
+    final cantidad = talla == null ? 0 : (_sel.cantidades[talla] ?? 0);
+    final habilitada = talla != null && _habilitada(talla);
+    final stock = talla == null || _cargando || _sel.sinInventario
         ? null
         : (_sel.colorId == null ? _sel.stockTalla(talla) : _sel.stock(_sel.colorId, talla));
-    final fg = elegida ? t.onAccent : t.ink;
+    final tope = talla == null ? 0 : _sel.stockMaximo(talla);
+    final colorNombre = _sel.colorId == null
+        ? null
+        : _z.colores.firstWhere((c) => c.colorId == _sel.colorId).color.nombre;
 
-    return Opacity(
-      opacity: habilitada ? 1 : 0.35,
-      child: Stack(
-        clipBehavior: Clip.none,
+    String detalle;
+    if (talla == null) {
+      detalle = _tallaCtrl.text.isEmpty ? 'Elige una talla' : 'Esa talla no existe en este calzado';
+    } else if (!habilitada) {
+      detalle = colorNombre == null ? 'Sin stock' : 'Sin stock en $colorNombre';
+    } else {
+      detalle = [
+        formatPesoCorto(_precio(talla)),
+        if (stock != null) '$stock disp.',
+      ].join('  ·  ');
+    }
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      decoration: BoxDecoration(
+        color: t.paper,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: t.border),
+      ),
+      child: Column(
         children: [
-          InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: !habilitada
-                ? null
-                : () {
-                    HapticFeedback.selectionClick();
-                    setState(() => _sel.agregarTalla(talla));
-                  },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              width: _precioVaria ? 70 : 62,
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              decoration: BoxDecoration(
-                color: elegida ? t.accent : t.paper,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: elegida ? t.accent : t.border),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(_etiquetaTalla(talla),
-                      style: theme.textTheme.titleMedium?.copyWith(color: fg, fontWeight: FontWeight.w700)),
-                  if (_precioVaria && habilitada)
-                    Text(formatPesoCorto(_precio(talla)),
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: elegida ? t.onAccent : t.accent,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        )),
-                  if (stock != null)
-                    Text(stock > 0 ? '$stock disp.' : 'sin stock',
-                        style: TextStyle(fontSize: 10, color: elegida ? t.onAccent.withValues(alpha: 0.85) : t.muted)),
-                ],
-              ),
-            ),
+          Row(
+            children: [
+              Text('Talla', style: theme.textTheme.titleSmall),
+              const Spacer(),
+              _selectorSistema(t),
+            ],
           ),
-          if (elegida)
-            Positioned(
-              top: -6,
-              right: -6,
-              child: Container(
-                width: 22,
-                height: 22,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: t.ink,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: t.paper, width: 1.5),
-                ),
-                child: Text('$cantidad',
-                    style: TextStyle(color: t.paper, fontSize: 11, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              NeoIconButton(
+                icon: Icons.chevron_left,
+                tooltip: 'Talla anterior',
+                size: 48,
+                onTap: _hayMas(-1) ? () => _mover(-1) : null,
               ),
-            ),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: _tallaCtrl,
+                      focusNode: _tallaFoco,
+                      textAlign: TextAlign.center,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: habilitada ? t.ink : t.muted,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        filled: false,
+                        hintText: '—',
+                      ),
+                      onChanged: _tecleada,
+                      onTap: () => _tallaCtrl.selection =
+                          TextSelection(baseOffset: 0, extentOffset: _tallaCtrl.text.length),
+                    ),
+                    Text(
+                      detalle,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: habilitada ? t.accent : t.muted,
+                        fontWeight: habilitada ? FontWeight.w600 : FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              NeoIconButton(
+                icon: Icons.chevron_right,
+                tooltip: 'Talla siguiente',
+                size: 48,
+                onTap: _hayMas(1) ? () => _mover(1) : null,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(height: 1, color: t.border),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Text('Pares', style: theme.textTheme.titleSmall),
+              const Spacer(),
+              _boton(Icons.remove, 'Quitar un par',
+                  talla != null && cantidad > 0 ? () => _toque(() => _sel.quitarUnPar(talla)) : null, t),
+              SizedBox(
+                width: 56,
+                child: Text('$cantidad',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
+              ),
+              _boton(Icons.add, 'Agregar un par',
+                  talla != null && habilitada && cantidad < tope ? () => _toque(() => _sel.agregarTalla(talla)) : null, t),
+            ],
+          ),
         ],
       ),
     );
   }
 
-  Widget _filaSeleccion(double talla, int cantidad, ThemeData theme, NeoTheme t) {
-    final tope = _sel.stockMaximo(talla);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text('Talla ${_etiquetaTalla(talla)}  ·  ${formatPesoCorto(_precio(talla))}',
-                style: theme.textTheme.bodyMedium),
+  /// Lo ya elegido, en una sola línea de texto: "13 ×2 · 15 ×1". Tocar una lleva el selector ahí.
+  Widget _resumen(ThemeData theme, NeoTheme t) {
+    final entradas = _sel.cantidades.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text('Llevas:', style: theme.textTheme.bodySmall),
+        for (final e in entradas)
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => setState(() => _ponerDial(e.key)),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: _dial == e.key ? t.accentSoft : t.paper,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: _dial == e.key ? t.accent : t.border),
+              ),
+              child: Text('${_etiquetaTalla(e.key)} ×${e.value}',
+                  style: theme.textTheme.bodySmall?.copyWith(color: t.ink, fontWeight: FontWeight.w700)),
+            ),
           ),
-          _boton(Icons.remove, 'Quitar un par', () => _toque(() => _sel.quitarUnPar(talla)), t),
-          SizedBox(
-            width: 36,
-            child: Text('$cantidad', textAlign: TextAlign.center, style: theme.textTheme.titleMedium),
-          ),
-          _boton(Icons.add, 'Agregar un par', cantidad < tope ? () => _toque(() => _sel.agregarTalla(talla)) : null, t),
-          SizedBox(
-            width: 72,
-            child: Text(formatPesoCorto(_precio(talla) * cantidad),
-                textAlign: TextAlign.end,
-                style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
-          ),
-        ],
-      ),
+      ],
     );
   }
 
