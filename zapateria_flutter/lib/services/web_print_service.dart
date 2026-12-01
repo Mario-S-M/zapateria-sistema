@@ -1,7 +1,9 @@
 import 'dart:js_interop';
+import 'package:barcode_widget/barcode_widget.dart' show Barcode;
 import 'package:intl/intl.dart';
 import 'package:zapateria_flutter/config/business_config.dart';
 import 'package:zapateria_flutter/models/ticket_data.dart';
+import 'package:zapateria_flutter/services/etiqueta_bytes.dart';
 import 'package:zapateria_flutter/utils/price_utils.dart';
 import 'package:zapateria_flutter/utils/phone_utils.dart';
 
@@ -11,6 +13,51 @@ external void _flutterPrintTicket(String htmlContent);
 class WebPrintService {
   static void printTicketWeb(TicketData ticket) {
     _flutterPrintTicket(_buildFullHtml(ticket));
+  }
+
+  /// Etiquetas de un calzado (producto · modelo y código de barras, sin precio) para la
+  /// impresora térmica de 80 mm desde el navegador: una etiqueta por página.
+  static void printEtiquetasWeb({
+    required String nombre,
+    required String modelo,
+    required String codigo,
+    int copias = 1,
+  }) {
+    _flutterPrintTicket(_buildEtiquetasHtml(nombre, modelo, codigo, copias));
+  }
+
+  static String _buildEtiquetasHtml(String nombre, String modelo, String codigo, int copias) {
+    final n = copias < 1 ? 1 : copias;
+    final svg = Barcode.code128().toSvg(
+      codigo,
+      width: 300,
+      height: 90,
+      fontHeight: 16,
+      fontFamily: 'Courier New, monospace',
+    );
+    final linea = _e(EtiquetaBytes.lineaProducto(nombre, modelo));
+    final sb = StringBuffer();
+    sb.write('''<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<style>
+  @page { size: 80mm auto; margin: 3mm; }
+  * { box-sizing: border-box; }
+  body { font-family: 'Courier New', Courier, monospace; width: 72mm; margin: 0; padding: 0; color: #000; }
+  .et { text-align: center; padding: 1mm 0 3mm; page-break-after: always; }
+  .et:last-child { page-break-after: auto; }
+  .t { font-size: 11pt; font-weight: bold; margin: 0 0 1mm; }
+  svg { width: 66mm; height: auto; }
+</style>
+</head>
+<body>
+''');
+    for (var i = 0; i < n; i++) {
+      sb.write('<div class="et"><p class="t">$linea</p>$svg</div>\n');
+    }
+    sb.write('</body></html>');
+    return sb.toString();
   }
 
   static String _buildFullHtml(TicketData ticket) {

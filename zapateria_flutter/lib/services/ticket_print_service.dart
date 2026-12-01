@@ -11,8 +11,17 @@ import 'package:zapateria_flutter/config/business_config.dart';
 import 'package:zapateria_flutter/models/ticket_data.dart';
 import 'package:zapateria_flutter/utils/price_utils.dart';
 import 'esc_pos.dart';
+import 'etiqueta_bytes.dart';
 import 'web_print_service.dart' if (dart.library.io) 'web_print_service_stub.dart';
 import 'package:zapateria_flutter/utils/phone_utils.dart';
+
+/// Lo que se manda a la impresora: el ticket de venta o las etiquetas de un calzado.
+class PrintJob {
+  final String titulo;
+  final String exito;
+  final List<int> Function() bytes;
+  const PrintJob({required this.titulo, required this.exito, required this.bytes});
+}
 
 class TicketPrintService {
   TicketPrintService._();
@@ -40,6 +49,40 @@ class TicketPrintService {
       WebPrintService.printTicketWeb(ticket);
       return;
     }
+    await _mostrar(context, _jobTicket(ticket));
+  }
+
+  static PrintJob _jobTicket(TicketData ticket) => PrintJob(
+        titulo: 'Imprimir ticket',
+        exito: 'Ticket impreso correctamente',
+        bytes: () => _buildBytes(ticket),
+      );
+
+  /// Imprime [copias] etiquetas del calzado (producto, modelo y código de barras), sin precio.
+  /// En el celular va por Bluetooth igual que el ticket; con una impresora guardada imprime directo.
+  static Future<void> imprimirEtiquetas(
+    BuildContext context, {
+    required String nombre,
+    required String modelo,
+    required String codigo,
+    int copias = 1,
+  }) async {
+    if (kIsWeb) {
+      WebPrintService.printEtiquetasWeb(
+          nombre: nombre, modelo: modelo, codigo: codigo, copias: copias);
+      return;
+    }
+    final job = PrintJob(
+      titulo: copias == 1 ? 'Imprimir etiqueta' : 'Imprimir $copias etiquetas',
+      exito: copias == 1 ? 'Etiqueta impresa correctamente' : '$copias etiquetas impresas',
+      bytes: () => EtiquetaBytes.build(
+          nombre: nombre, modelo: modelo, codigo: codigo, copias: copias),
+    );
+    await _mostrar(context, job, directo: true);
+  }
+
+  static Future<void> _mostrar(BuildContext context, PrintJob job,
+      {bool directo = false}) async {
 
     final granted = await _requestPermissions();
     if (!granted) {
@@ -86,6 +129,31 @@ class TicketPrintService {
     final saved = await _loadSavedPrinter();
     if (!context.mounted) return;
 
+    if (directo && saved != null) {
+      final device = BluetoothDevice(address: saved.address, name: saved.name);
+      try {
+        await _printBytes(device, job);
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text(job.exito), backgroundColor: Colors.green));
+        }
+        return;
+      } catch (e) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo conectar con ${saved.name}: $e')),
+        );
+        await showModalBottomSheet(
+          context: context,
+          isScrollControlled: true,
+          shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+          builder: (ctx) => _PrinterPickerSheet(job: job),
+        );
+        return;
+      }
+    }
+
     if (saved != null) {
       await showModalBottomSheet(
         context: context,
@@ -93,7 +161,7 @@ class TicketPrintService {
         shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
         builder: (ctx) => _QuickPrintSheet(
-          ticket: ticket,
+          job: job,
           printerAddress: saved.address,
           printerName: saved.name,
         ),
@@ -104,7 +172,7 @@ class TicketPrintService {
         isScrollControlled: true,
         shape: const RoundedRectangleBorder(
             borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
-        builder: (ctx) => _PrinterPickerSheet(ticket: ticket),
+        builder: (ctx) => _PrinterPickerSheet(job: job),
       );
     }
   }
@@ -269,12 +337,12 @@ class TicketPrintService {
     return buf;
   }
 
-  static Future<void> _printTicketBytes(
-      BluetoothDevice device, TicketData ticket) async {
+  static Future<void> _printBytes(
+      BluetoothDevice device, PrintJob job) async {
     final connection =
         await BluetoothConnection.toAddress(device.address);
     try {
-      final bytes = Uint8List.fromList(_buildBytes(ticket));
+      final bytes = Uint8List.fromList(job.bytes());
       connection.output.add(bytes);
       await connection.output.allSent.timeout(
         const Duration(seconds: 2),
@@ -289,8 +357,8 @@ class TicketPrintService {
 }
 
 class _PrinterPickerSheet extends StatefulWidget {
-  final TicketData ticket;
-  const _PrinterPickerSheet({required this.ticket});
+  final PrintJob job;
+  const _PrinterPickerSheet({required this.job});
 
   @override
   State<_PrinterPickerSheet> createState() => _PrinterPickerSheetState();
@@ -355,13 +423,13 @@ class _PrinterPickerSheetState extends State<_PrinterPickerSheet> {
   Future<void> _selectDevice(BluetoothDevice device) async {
     setState(() => _printingId = device.address);
     try {
-      await TicketPrintService._printTicketBytes(device, widget.ticket);
+      await TicketPrintService._printBytes(device, widget.job);
       await TicketPrintService._savePrinter(device);
       if (mounted) {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text('Ticket impreso correctamente'),
+          SnackBar(
+              content: Text(widget.job.exito),
               backgroundColor: Colors.green),
         );
       }
@@ -457,12 +525,12 @@ class _PrinterPickerSheetState extends State<_PrinterPickerSheet> {
 // ── Quick print sheet (impresora favorita guardada) ───────────────────────────
 
 class _QuickPrintSheet extends StatefulWidget {
-  final TicketData ticket;
+  final PrintJob job;
   final String printerAddress;
   final String printerName;
 
   const _QuickPrintSheet({
-    required this.ticket,
+    required this.job,
     required this.printerAddress,
     required this.printerName,
   });
@@ -481,12 +549,12 @@ class _QuickPrintSheetState extends State<_QuickPrintSheet> {
       name: widget.printerName,
     );
     try {
-      await TicketPrintService._printTicketBytes(device, widget.ticket);
+      await TicketPrintService._printBytes(device, widget.job);
       if (mounted) {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text('Ticket impreso correctamente'),
+          SnackBar(
+              content: Text(widget.job.exito),
               backgroundColor: Colors.green),
         );
       }
@@ -503,7 +571,7 @@ class _QuickPrintSheetState extends State<_QuickPrintSheet> {
           isScrollControlled: true,
           shape: const RoundedRectangleBorder(
               borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
-          builder: (ctx) => _PrinterPickerSheet(ticket: widget.ticket),
+          builder: (ctx) => _PrinterPickerSheet(job: widget.job),
         );
       }
     }
@@ -516,7 +584,7 @@ class _QuickPrintSheetState extends State<_QuickPrintSheet> {
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
-      builder: (ctx) => _PrinterPickerSheet(ticket: widget.ticket),
+      builder: (ctx) => _PrinterPickerSheet(job: widget.job),
     );
   }
 
@@ -533,7 +601,7 @@ class _QuickPrintSheetState extends State<_QuickPrintSheet> {
               children: [
                 const Icon(Icons.print, size: 22),
                 const SizedBox(width: 8),
-                Text('Imprimir ticket', style: theme.textTheme.titleMedium),
+                Text(widget.job.titulo, style: theme.textTheme.titleMedium),
               ],
             ),
             const SizedBox(height: 20),

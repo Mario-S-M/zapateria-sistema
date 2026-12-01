@@ -15,6 +15,7 @@ import 'package:zapateria_flutter/utils/tallas_zapato.dart';
 import 'package:zapateria_flutter/utils/tarifas_talla.dart';
 import 'package:zapateria_flutter/utils/busqueda_guardada.dart';
 import 'package:zapateria_flutter/components/zapato_image.dart';
+import 'package:zapateria_flutter/components/etiqueta_sheet.dart';
 import 'package:zapateria_flutter/components/color_circle.dart';
 import 'package:zapateria_flutter/components/neo_style.dart';
 import 'package:zapateria_flutter/services/categoria_service.dart';
@@ -592,14 +593,15 @@ class _ZapatosScreenState extends State<ZapatosScreen> {
 //   3. Acción principal: Agregar. Junto a ella, Inventario.
 //   4. Acciones poco frecuentes (Editar, Eliminar) en el menú "⋮".
 
-enum _AccionZapato { editar, eliminar }
+enum _AccionZapato { etiqueta, editar, eliminar }
 
 /// Menú "⋮" con Editar y Eliminar. Agregar al carrito e Inventario siempre están a la vista.
 class _MenuZapato extends StatelessWidget {
+  final ZapatoModel zapato;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
-  const _MenuZapato({required this.onEdit, required this.onDelete});
+  const _MenuZapato({required this.zapato, required this.onEdit, required this.onDelete});
 
   @override
   Widget build(BuildContext context) {
@@ -618,6 +620,9 @@ class _MenuZapato extends StatelessWidget {
         ),
         onSelected: (accion) {
           switch (accion) {
+            case _AccionZapato.etiqueta:
+              showEtiquetaSheet(context, zapato);
+              break;
             case _AccionZapato.editar:
               onEdit();
               break;
@@ -627,6 +632,10 @@ class _MenuZapato extends StatelessWidget {
           }
         },
         itemBuilder: (_) => [
+          const PopupMenuItem(
+            value: _AccionZapato.etiqueta,
+            child: Row(children: [Icon(Icons.label_outline, size: 20), SizedBox(width: 12), Text('Etiqueta')]),
+          ),
           const PopupMenuItem(
             value: _AccionZapato.editar,
             child: Row(children: [Icon(Icons.edit_outlined, size: 20), SizedBox(width: 12), Text('Editar')]),
@@ -694,7 +703,7 @@ class _TituloZapato extends StatelessWidget {
             ),
           ),
         ),
-        _MenuZapato(onEdit: onEdit, onDelete: onDelete),
+        _MenuZapato(zapato: zapato, onEdit: onEdit, onDelete: onDelete),
       ],
     );
   }
