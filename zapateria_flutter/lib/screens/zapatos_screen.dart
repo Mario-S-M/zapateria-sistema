@@ -554,6 +554,30 @@ class _ZapatosScreenState extends State<ZapatosScreen> {
   }
 }
 
+/// Precio para mostrar en la tarjeta: "$280" o, si el zapato tiene precios por talla, "$140 - $200".
+String _textoPrecio(ZapatoModel zapato, TipoPrecio tipoPrecio) {
+  final List<double> precios;
+  switch (tipoPrecio) {
+    case TipoPrecio.publico:
+      precios = zapato.preciosPublico;
+      break;
+    case TipoPrecio.mayorista:
+      precios = zapato.preciosCompra.map((p) => p * 1.3).toList();
+      break;
+    case TipoPrecio.inversionista:
+      precios = zapato.preciosCompra.map((p) => p * 1.2).toList();
+      break;
+  }
+  var min = precios.first;
+  var max = precios.first;
+  for (final p in precios) {
+    if (p < min) min = p;
+    if (p > max) max = p;
+  }
+  if (min == max) return '\$${formatPrice(min)}';
+  return '\$${formatPrice(min)} - \$${formatPrice(max)}';
+}
+
 class _ZapatoCard extends StatelessWidget {
   final ZapatoModel zapato;
   final TipoPrecio tipoPrecio;
@@ -574,12 +598,7 @@ class _ZapatoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    double precio;
-    switch (tipoPrecio) {
-      case TipoPrecio.publico: precio = zapato.precioPublico; break;
-      case TipoPrecio.mayorista: precio = zapato.precioCompra * 1.3; break;
-      case TipoPrecio.inversionista: precio = zapato.precioCompra * 1.2; break;
-    }
+    final precioTexto = _textoPrecio(zapato, tipoPrecio);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 20, right: 4),
@@ -607,7 +626,8 @@ class _ZapatoCard extends StatelessWidget {
                     children: [
                       Text(zapato.nombre, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
                       Text(zapato.modelo, style: theme.textTheme.bodySmall),
-                      Text('\$${formatPrice(precio)}', style: theme.textTheme.titleMedium?.copyWith(color: Colors.green.shade700, fontWeight: FontWeight.w800)),
+                      Text('Tallas ${zapato.rangoTallas}', style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700)),
+                      Text(precioTexto, style: theme.textTheme.titleMedium?.copyWith(color: Colors.green.shade700, fontWeight: FontWeight.w800)),
                     ],
                   ),
                 ),
@@ -675,12 +695,7 @@ class _ZapatoGridCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    double precio;
-    switch (tipoPrecio) {
-      case TipoPrecio.publico: precio = zapato.precioPublico; break;
-      case TipoPrecio.mayorista: precio = zapato.precioCompra * 1.3; break;
-      case TipoPrecio.inversionista: precio = zapato.precioCompra * 1.2; break;
-    }
+    final precioTexto = _textoPrecio(zapato, tipoPrecio);
 
     return Container(
       clipBehavior: Clip.antiAlias,
@@ -708,14 +723,29 @@ class _ZapatoGridCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  Text(
-                    zapato.modelo,
-                    style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor),
+                  // Modelo y numeración en una sola línea para no ganar altura en la cuadrícula.
+                  Text.rich(
+                    TextSpan(
+                      style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor),
+                      children: [
+                        TextSpan(text: zapato.modelo),
+                        const TextSpan(text: '  ·  '),
+                        TextSpan(
+                          text: 'Tallas ${zapato.rangoTallas}',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: theme.textTheme.bodySmall?.color,
+                          ),
+                        ),
+                      ],
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   Text(
-                    '\$${formatPrice(precio)}',
+                    precioTexto,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleSmall?.copyWith(
                       color: Colors.green.shade700,
                       fontWeight: FontWeight.bold,

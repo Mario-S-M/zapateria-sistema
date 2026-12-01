@@ -298,18 +298,50 @@ class ZapatoModel {
     required this.updatedAt,
   });
 
-  double getPrecioPublicoForTalla(double talla) {
+  /// Numeración para mostrar en las tarjetas: "22-26", o "24" si es una sola talla.
+  String get rangoTallas =>
+      medidaInicio == medidaFin ? '$medidaInicio' : '$medidaInicio-$medidaFin';
+
+  /// Rango de precio que aplica a [talla]. Si la talla cae en el hueco entre dos rangos
+  /// (p. ej. 14.5 entre "12-14" y "15-17") toma el rango de abajo; por debajo del primero
+  /// o por encima del último no hay rango y se usa el precio base.
+  PrecioRangoModel? _rangoPara(double talla) {
     for (final r in precioRangos) {
-      if (talla >= r.medidaInicio && talla <= r.medidaFin) return r.precioPublico;
+      if (talla >= r.medidaInicio && talla <= r.medidaFin) return r;
     }
-    return precioPublico;
+    PrecioRangoModel? abajo;
+    for (final r in precioRangos) {
+      if (r.medidaFin < talla && (abajo == null || r.medidaFin > abajo.medidaFin)) abajo = r;
+    }
+    if (abajo == null) return null;
+    final haySiguiente = precioRangos.any((r) => r.medidaInicio > talla);
+    return haySiguiente ? abajo : null;
   }
 
-  double getPrecioCompraForTalla(double talla) {
+  double getPrecioPublicoForTalla(double talla) =>
+      _rangoPara(talla)?.precioPublico ?? precioPublico;
+
+  double getPrecioCompraForTalla(double talla) =>
+      _rangoPara(talla)?.precioCompra ?? precioCompra;
+
+  /// Precios públicos posibles según la talla (para mostrar "$140 - $200" en la tarjeta).
+  List<double> get preciosPublico => _preciosPosibles((r) => r.precioPublico, precioPublico);
+
+  /// Precios de compra posibles según la talla.
+  List<double> get preciosCompra => _preciosPosibles((r) => r.precioCompra, precioCompra);
+
+  List<double> _preciosPosibles(double Function(PrecioRangoModel) valor, double base) {
+    if (precioRangos.isEmpty) return [base];
+    final precios = precioRangos.map(valor).toList();
+    var primero = precioRangos.first.medidaInicio;
+    var ultimo = precioRangos.first.medidaFin;
     for (final r in precioRangos) {
-      if (talla >= r.medidaInicio && talla <= r.medidaFin) return r.precioCompra;
+      if (r.medidaInicio < primero) primero = r.medidaInicio;
+      if (r.medidaFin > ultimo) ultimo = r.medidaFin;
     }
-    return precioCompra;
+    // Tallas fuera de los rangos se cobran con el precio base.
+    if (medidaInicio < primero || medidaFin > ultimo) precios.add(base);
+    return precios;
   }
 
   factory ZapatoModel.fromJson(Map<String, dynamic> json) {
