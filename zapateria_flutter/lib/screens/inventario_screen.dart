@@ -5,6 +5,7 @@ import 'package:zapateria_flutter/services/inventario_service.dart';
 import 'package:zapateria_flutter/components/color_circle.dart';
 import 'package:zapateria_flutter/screens/scan_inventario_screen.dart';
 import 'package:zapateria_flutter/utils/talla_converter.dart';
+import 'package:zapateria_flutter/utils/tallas_zapato.dart';
 
 class InventarioScreen extends StatefulWidget {
   final ZapatoModel zapato;
@@ -23,17 +24,8 @@ class _InventarioScreenState extends State<InventarioScreen> {
 
   List<ZapatoColorModel> get _colores => widget.zapato.colores;
 
-  // Generates full and half sizes: 23.0, 23.5, 24.0, 24.5, ...
-  List<double> get _tallas {
-    final start = widget.zapato.medidaInicio;
-    final end = widget.zapato.medidaFin;
-    final result = <double>[];
-    for (var t = start; t <= end; t++) {
-      result.add(t.toDouble());
-      if (t < end) result.add(t + 0.5);
-    }
-    return result;
-  }
+  // Tallas enteras y medias: 23, 23.5, 24, 24.5, ... hasta la talla final con su media.
+  List<double> get _tallas => tallasDelZapato(widget.zapato.medidaInicio, widget.zapato.medidaFin);
 
   @override
   void initState() {

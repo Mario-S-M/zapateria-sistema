@@ -62,6 +62,18 @@ void main() {
       expect(z.getPrecioPublicoForTalla(17.5), 170);
     });
 
+    test('un rango que termina en talla entera incluye su media (18-21 cubre 21.5)', () {
+      final z = zapatoConRangos();
+      expect(z.getPrecioPublicoForTalla(21), 200);
+      expect(z.getPrecioPublicoForTalla(21.5), 200);
+      // Y no se pasa de ahí: 22 ya no es del último rango.
+      expect(z.getPrecioPublicoForTalla(22), 999);
+    });
+
+    test('con tallas 12-21 los rangos hasta 21 cubren todo y no aparece el precio base', () {
+      expect(zapatoConRangos(inicio: 12, fin: 21).preciosPublico, [140, 170, 200]);
+    });
+
     test('fuera de todos los rangos se usa el precio base', () {
       final z = zapatoConRangos(inicio: 10, fin: 25, rangos: [rango(12, 14, 80, 140)]);
       expect(z.getPrecioPublicoForTalla(11), 999);

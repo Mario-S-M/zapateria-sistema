@@ -307,16 +307,20 @@ class ZapatoModel {
   /// o por encima del último no hay rango y se usa el precio base.
   PrecioRangoModel? _rangoPara(double talla) {
     for (final r in precioRangos) {
-      if (talla >= r.medidaInicio && talla <= r.medidaFin) return r;
+      if (talla >= r.medidaInicio && talla <= _finEfectivo(r)) return r;
     }
     PrecioRangoModel? abajo;
     for (final r in precioRangos) {
-      if (r.medidaFin < talla && (abajo == null || r.medidaFin > abajo.medidaFin)) abajo = r;
+      if (_finEfectivo(r) < talla && (abajo == null || _finEfectivo(r) > _finEfectivo(abajo))) abajo = r;
     }
     if (abajo == null) return null;
     final haySiguiente = precioRangos.any((r) => r.medidaInicio > talla);
     return haySiguiente ? abajo : null;
   }
+
+  /// Fin efectivo de un rango: si termina en talla entera incluye su media ("18-21" cubre 21.5).
+  double _finEfectivo(PrecioRangoModel r) =>
+      r.medidaFin == r.medidaFin.floorToDouble() ? r.medidaFin + 0.5 : r.medidaFin;
 
   double getPrecioPublicoForTalla(double talla) =>
       _rangoPara(talla)?.precioPublico ?? precioPublico;
@@ -334,13 +338,14 @@ class ZapatoModel {
     if (precioRangos.isEmpty) return [base];
     final precios = precioRangos.map(valor).toList();
     var primero = precioRangos.first.medidaInicio;
-    var ultimo = precioRangos.first.medidaFin;
+    var ultimo = _finEfectivo(precioRangos.first);
     for (final r in precioRangos) {
       if (r.medidaInicio < primero) primero = r.medidaInicio;
-      if (r.medidaFin > ultimo) ultimo = r.medidaFin;
+      if (_finEfectivo(r) > ultimo) ultimo = _finEfectivo(r);
     }
-    // Tallas fuera de los rangos se cobran con el precio base.
-    if (medidaInicio < primero || medidaFin > ultimo) precios.add(base);
+    // Tallas fuera de los rangos se cobran con el precio base. La talla más alta del zapato
+    // es su talla final con su media (fin 21 → 21.5).
+    if (medidaInicio < primero || medidaFin + 0.5 > ultimo) precios.add(base);
     return precios;
   }
 

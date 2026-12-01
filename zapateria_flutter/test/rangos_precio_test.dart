@@ -37,10 +37,10 @@ void main() {
       expect(t.fin, 22);
     });
 
-    test('redondea hacia afuera las medias tallas', () {
+    test('la talla final incluye su media: un rango hasta 17.5 pide fin 17', () {
       final t = tallasQueCubren(15, 16, [_r(14.5, 17.5, 1, 2)]);
       expect(t.inicio, 14);
-      expect(t.fin, 18);
+      expect(t.fin, 17);
     });
 
     test('no encoge las tallas que ya eran más amplias', () {

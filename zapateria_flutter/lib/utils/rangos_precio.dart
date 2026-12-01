@@ -21,12 +21,13 @@ PrecioRangoDto? rangoBase(List<PrecioRangoDto> rangos) {
 
 /// Tallas MX (enteras) que cubren el rango propio del zapato y todos sus rangos de precio.
 /// Así no queda ninguna talla con precio fuera del rango de tallas del zapato.
+/// La talla final incluye su media, por eso un rango que termina en 17.5 pide fin 17.
 ({int inicio, int fin}) tallasQueCubren(int inicio, int fin, List<PrecioRangoDto> rangos) {
   var ini = inicio;
   var fi = fin;
   for (final r in rangos) {
     if (ini == 0 || r.medidaInicio.floor() < ini) ini = r.medidaInicio.floor();
-    if (r.medidaFin.ceil() > fi) fi = r.medidaFin.ceil();
+    if (r.medidaFin.floor() > fi) fi = r.medidaFin.floor();
   }
   return (inicio: ini, fin: fi);
 }

@@ -10,6 +10,7 @@ import 'package:zapateria_flutter/screens/zapato_form_screen.dart';
 import 'package:zapateria_flutter/screens/inventario_screen.dart';
 import 'package:zapateria_flutter/services/inventario_service.dart';
 import 'package:zapateria_flutter/utils/talla_converter.dart';
+import 'package:zapateria_flutter/utils/tallas_zapato.dart';
 import 'package:zapateria_flutter/components/zapato_image.dart';
 import 'package:zapateria_flutter/components/color_circle.dart';
 import 'package:zapateria_flutter/components/neo_style.dart';
@@ -974,17 +975,7 @@ class _AddToCartDialogState extends State<_AddToCartDialog> {
   List<InventarioItemModel> _inventario = [];
   bool _loadingInv = true;
 
-  List<double> get _tallas {
-    final s = widget.zapato.medidaInicio;
-    final e = widget.zapato.medidaFin;
-    if (e < s) return [];
-    final result = <double>[];
-    for (var t = s; t <= e; t++) {
-      result.add(t.toDouble());
-      if (t < e) result.add(t + 0.5);
-    }
-    return result;
-  }
+  List<double> get _tallas => tallasDelZapato(widget.zapato.medidaInicio, widget.zapato.medidaFin);
 
   @override
   void initState() {
