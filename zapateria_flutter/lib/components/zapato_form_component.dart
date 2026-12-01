@@ -16,6 +16,7 @@ import 'package:zapateria_flutter/components/image_picker_component.dart';
 import 'package:zapateria_flutter/components/inversionista_form.dart';
 import 'package:zapateria_flutter/components/barcode_scanner_widget.dart';
 import 'package:zapateria_flutter/utils/error_utils.dart';
+import 'package:zapateria_flutter/utils/rangos_precio.dart';
 
 const _uuid = Uuid();
 
@@ -86,11 +87,12 @@ class _ZapatoFormComponentState extends State<ZapatoFormComponent> {
       _fotos = [widget.zapato!.foto!];
     }
     _horma = widget.zapato?.horma ?? Horma.normal;
+    // numeroParaCampo conserva las medias tallas (14.5); antes .toInt() las truncaba a 14.
     _precioRangos = (widget.zapato?.precioRangos ?? []).map((r) => _PrecioRangoEntry(
-      inicio: r.medidaInicio.toInt().toString(),
-      fin: r.medidaFin.toInt().toString(),
-      compra: r.precioCompra.toInt().toString(),
-      publico: r.precioPublico.toInt().toString(),
+      inicio: numeroParaCampo(r.medidaInicio),
+      fin: numeroParaCampo(r.medidaFin),
+      compra: numeroParaCampo(r.precioCompra),
+      publico: numeroParaCampo(r.precioPublico),
     )).toList();
     _loadData();
   }
@@ -145,13 +147,25 @@ class _ZapatoFormComponentState extends State<ZapatoFormComponent> {
     setState(() => _loading = true);
     try {
       final fotoUrl = _fotos.isNotEmpty ? _fotos[0] : '';
-      final rangos = _precioRangos.map((r) {
+      final entradas = _precioRangos.map((r) {
         final ini = double.tryParse(r.inicioCtrl.text.trim()) ?? 0;
         final fin = double.tryParse(r.finCtrl.text.trim()) ?? 0;
         final compra = double.tryParse(r.compraCtrl.text.trim()) ?? 0;
         final publico = double.tryParse(r.publicoCtrl.text.trim()) ?? 0;
         return PrecioRangoDto(medidaInicio: ini, medidaFin: fin, precioCompra: compra, precioPublico: publico);
-      }).where((r) => r.medidaFin > r.medidaInicio).toList();
+      }).toList();
+      final rangos = entradas.where(rangoValido).toList();
+      if (rangos.length != entradas.length) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Revisa los rangos: cada uno necesita talla inicio, talla fin y precio público.'),
+        ));
+        setState(() => _loading = false);
+        return;
+      }
+      // Con precios por talla no se captura el precio base: se toma del primer rango,
+      // y las tallas del zapato se amplían para cubrir todos los rangos.
+      final base = rangoBase(rangos);
+      final tallas = tallasQueCubren(_mxInicio, _mxFin, rangos);
 
       if (widget.zapato != null) {
         await zapatoService.update(
@@ -162,10 +176,10 @@ class _ZapatoFormComponentState extends State<ZapatoFormComponent> {
             modelo: _modeloController.text.trim(),
             foto: fotoUrl.isNotEmpty ? fotoUrl : null,
             fotos: _fotos,
-            precioCompra: double.tryParse(_precioCompraController.text.trim()),
-            precioPublico: double.tryParse(_precioPublicoController.text.trim()),
-            medidaInicio: _mxInicio,
-            medidaFin: _mxFin,
+            precioCompra: base?.precioCompra ?? double.tryParse(_precioCompraController.text.trim()),
+            precioPublico: base?.precioPublico ?? double.tryParse(_precioPublicoController.text.trim()),
+            medidaInicio: tallas.inicio,
+            medidaFin: tallas.fin,
             horma: _horma,
             colorIds: _selectedColorIds,
             categoriaId: _selectedCategoriaId,
@@ -182,10 +196,10 @@ class _ZapatoFormComponentState extends State<ZapatoFormComponent> {
           modelo: _modeloController.text.trim(),
           foto: fotoUrl,
           fotos: _fotos,
-          precioCompra: double.tryParse(_precioCompraController.text.trim()) ?? 0,
-          precioPublico: double.tryParse(_precioPublicoController.text.trim()) ?? 0,
-          medidaInicio: _mxInicio,
-          medidaFin: _mxFin,
+          precioCompra: base?.precioCompra ?? double.tryParse(_precioCompraController.text.trim()) ?? 0,
+          precioPublico: base?.precioPublico ?? double.tryParse(_precioPublicoController.text.trim()) ?? 0,
+          medidaInicio: tallas.inicio,
+          medidaFin: tallas.fin,
           horma: _horma,
           colorIds: _selectedColorIds,
           categoriaId: _selectedCategoriaId,
@@ -472,26 +486,29 @@ class _ZapatoFormComponentState extends State<ZapatoFormComponent> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: TextFormField(
-                controller: _precioCompraController,
-                decoration: const InputDecoration(labelText: 'Precio compra', border: OutlineInputBorder(), prefixText: '\$'),
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        if (_usaPrecioPorTalla)
+          _avisoPrecioPorTalla(theme)
+        else
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  controller: _precioCompraController,
+                  decoration: const InputDecoration(labelText: 'Precio compra', border: OutlineInputBorder(), prefixText: '\$'),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: TextFormField(
-                controller: _precioPublicoController,
-                decoration: const InputDecoration(labelText: 'Precio público *', border: OutlineInputBorder(), prefixText: '\$'),
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                validator: (v) => (v == null || v.trim().isEmpty) ? 'Requerido' : null,
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextFormField(
+                  controller: _precioPublicoController,
+                  decoration: const InputDecoration(labelText: 'Precio público *', border: OutlineInputBorder(), prefixText: '\$'),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  validator: (v) => (v == null || v.trim().isEmpty) ? 'Requerido' : null,
+                ),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
         const SizedBox(height: 12),
         Row(
           children: [
@@ -606,13 +623,16 @@ class _ZapatoFormComponentState extends State<ZapatoFormComponent> {
             validator: (v) => (v == null || v.trim().isEmpty) ? 'Requerido' : null,
           ),
           const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(child: TextFormField(controller: _precioCompraController, decoration: const InputDecoration(labelText: 'Precio compra'), keyboardType: const TextInputType.numberWithOptions(decimal: true))),
-              const SizedBox(width: 12),
-              Expanded(child: TextFormField(controller: _precioPublicoController, decoration: const InputDecoration(labelText: 'Precio público *'), keyboardType: const TextInputType.numberWithOptions(decimal: true), validator: (v) => (v == null || v.trim().isEmpty) ? 'Requerido' : null)),
-            ],
-          ),
+          if (_usaPrecioPorTalla)
+            _avisoPrecioPorTalla(Theme.of(context))
+          else
+            Row(
+              children: [
+                Expanded(child: TextFormField(controller: _precioCompraController, decoration: const InputDecoration(labelText: 'Precio compra'), keyboardType: const TextInputType.numberWithOptions(decimal: true))),
+                const SizedBox(width: 12),
+                Expanded(child: TextFormField(controller: _precioPublicoController, decoration: const InputDecoration(labelText: 'Precio público *'), keyboardType: const TextInputType.numberWithOptions(decimal: true), validator: (v) => (v == null || v.trim().isEmpty) ? 'Requerido' : null)),
+              ],
+            ),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -670,6 +690,45 @@ class _ZapatoFormComponentState extends State<ZapatoFormComponent> {
 
   // ── SHARED SECTIONS ──────────────────────────────────────────────────────────
 
+  /// Con al menos un rango de precio por talla ya no se capturan los precios base de arriba.
+  bool get _usaPrecioPorTalla => _precioRangos.isNotEmpty;
+
+  Widget _avisoPrecioPorTalla(ThemeData theme) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: theme.hintColor.withOpacity(0.4)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.price_change_outlined, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Precio por talla: captura los precios en "Precios por rango de talla" '
+              'más abajo. No hace falta el precio de arriba.',
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Precio para el resumen: el público si es único, o "$358 - $378" si varía por talla.
+  String _resumenPrecio() {
+    final precios = _precioRangos
+        .map((r) => double.tryParse(r.publicoCtrl.text.trim()) ?? 0)
+        .where((p) => p > 0)
+        .toList();
+    if (precios.isEmpty) return '\$${_precioPublicoController.text}';
+    precios.sort();
+    final min = numeroParaCampo(precios.first);
+    final max = numeroParaCampo(precios.last);
+    return min == max ? '\$$min' : '\$$min - \$$max';
+  }
+
   Widget _buildPrecioRangosSection(ThemeData theme) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -679,7 +738,22 @@ class _ZapatoFormComponentState extends State<ZapatoFormComponent> {
             Text('Precios por rango de talla', style: theme.textTheme.titleMedium),
             const Spacer(),
             TextButton.icon(
-              onPressed: () => setState(() => _precioRangos.add(_PrecioRangoEntry())),
+              onPressed: () => setState(() {
+                // El primer rango aprovecha lo ya capturado arriba (talla inicial y precios),
+                // porque al agregarlo esos campos se ocultan.
+                if (_precioRangos.isEmpty) {
+                  final ini = _mxInicio;
+                  final compra = double.tryParse(_precioCompraController.text.trim());
+                  final publico = double.tryParse(_precioPublicoController.text.trim());
+                  _precioRangos.add(_PrecioRangoEntry(
+                    inicio: ini > 0 ? '$ini' : '',
+                    compra: compra != null && compra > 0 ? numeroParaCampo(compra) : '',
+                    publico: publico != null && publico > 0 ? numeroParaCampo(publico) : '',
+                  ));
+                } else {
+                  _precioRangos.add(_PrecioRangoEntry());
+                }
+              }),
               icon: const Icon(Icons.add, size: 16),
               label: const Text('Agregar rango'),
             ),
@@ -747,6 +821,7 @@ class _ZapatoFormComponentState extends State<ZapatoFormComponent> {
                         controller: r.publicoCtrl,
                         decoration: const InputDecoration(labelText: 'Precio público', isDense: true, border: OutlineInputBorder(), prefixText: '\$'),
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        onChanged: (_) => setState(() {}),
                       )),
                     ],
                   ),
@@ -806,7 +881,7 @@ class _ZapatoFormComponentState extends State<ZapatoFormComponent> {
             _summaryRow('Código', _codigoBarrasController.text),
             _summaryRow('Nombre', _nombreController.text),
             _summaryRow('Medidas', '${_medidaInicioController.text} - ${_medidaFinController.text}'),
-            _summaryRow('Precio', '\$${_precioPublicoController.text}'),
+            _summaryRow('Precio', _resumenPrecio()),
           ],
         ),
       ),
