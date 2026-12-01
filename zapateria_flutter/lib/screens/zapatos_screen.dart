@@ -450,7 +450,7 @@ class _ZapatosScreenState extends State<ZapatosScreen> {
                     ? _buildError()
                     : _filtered.isEmpty
                         ? _buildEmpty(context)
-                        : kIsWeb
+                        : (kIsWeb && MediaQuery.of(context).size.width >= 600)
                             ? _buildWebGrid(context, cartProvider)
                             : _buildMobileList(context, cartProvider),
           ),

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:zapateria_flutter/components/neo_style.dart';
+import 'package:zapateria_flutter/navigation/island_nav_bar.dart';
 import 'package:zapateria_flutter/screens/zapatos_screen.dart';
 import 'package:zapateria_flutter/screens/ventas_screen.dart';
 import 'package:zapateria_flutter/screens/cart_screen.dart';
@@ -78,7 +79,8 @@ class _MainShellState extends State<MainShell> {
     final t = NeoTheme.of(context);
     final indicatorShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(8));
 
-    if (kIsWeb) {
+    final ancho = MediaQuery.of(context).size.width;
+    if (kIsWeb && ancho >= 800) {
       return Scaffold(
         body: Row(
           children: [
@@ -128,35 +130,16 @@ class _MainShellState extends State<MainShell> {
         index: _currentIndex,
         children: _pagesActuales,
       ),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Container(
-          decoration: BoxDecoration(
-            color: t.paper,
-            border: Border(top: BorderSide(color: t.border, width: 1)),
-          ),
-          child: NavigationBar(
-            selectedIndex: _currentIndex,
-            onDestinationSelected: (i) => setState(() => _currentIndex = i),
-            backgroundColor: Colors.transparent,
-            elevation: 0,
-            indicatorColor: t.accentSoft,
-            indicatorShape: indicatorShape,
-            labelTextStyle: WidgetStateProperty.resolveWith(
-              (states) => TextStyle(
-                fontSize: 11,
-                fontWeight: states.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w500,
-                color: states.contains(WidgetState.selected) ? t.accent : t.muted,
-              ),
-            ),
-            destinations: List.generate(
-              _icons.length,
-              (i) => NavigationDestination(
-                icon: Icon(_icons[i], color: t.muted),
-                selectedIcon: Icon(_icons[i], color: t.accent),
-                label: _labels[i],
-              ),
-            ),
+      bottomNavigationBar: ColoredBox(
+        color: t.bg,
+        child: SafeArea(
+          top: false,
+          child: IslandNavBar(
+            destinos: [
+              for (var i = 0; i < _icons.length; i++) IslandDestino(_icons[i], _labels[i]),
+            ],
+            indice: _currentIndex,
+            onSelect: (i) => setState(() => _currentIndex = i),
           ),
         ),
       ),

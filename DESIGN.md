@@ -136,7 +136,12 @@ alto mínimo.
 
 **Campos**: fondo blanco, borde de 1px, 8px de radio; foco en azul de 2px.
 
-**Navegación**: indicador azul tenue con icono y etiqueta en azul.
+**Navegación**: en pantallas anchas (web ≥ 800 px) barra lateral con indicador azul tenue. En
+celular (app nativa o navegador angosto) una **isla inferior**: cápsula flotante navy con solo
+iconos; el destino activo se expande en una píldora azul con su nombre (forma y color
+animados, 320 ms) y hay vibración suave al cambiar. Caben 5 destinos a la vista y el resto va
+en el botón "Más" (`lib/navigation/island_nav_bar.dart`). Es la única forma completamente
+redondeada del sistema, y se justifica por ser un control de navegación persistente.
 
 ## Do's and Don'ts
 
