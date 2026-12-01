@@ -14,6 +14,8 @@ import 'package:zapateria_flutter/services/inversionista_service.dart';
 import 'package:zapateria_flutter/services/venta_service.dart';
 import 'package:zapateria_flutter/components/zapato_image.dart';
 import 'package:zapateria_flutter/utils/price_utils.dart';
+import 'package:zapateria_flutter/utils/error_utils.dart';
+import 'package:zapateria_flutter/utils/sin_stock.dart';
 
 class CartScreen extends StatefulWidget {
   const CartScreen({super.key});
@@ -150,10 +152,51 @@ class _CartScreenState extends State<CartScreen> {
         );
       }
     } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+      if (context.mounted && !await _avisoSinStock(context, cart, e)) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
+        }
       }
     }
+  }
+
+  /// Si el servidor rechazó porque ya no hay stock (otro vendedor se llevó el par), explica qué
+  /// falta y deja ajustar el carrito de un toque. Devuelve true si era ese caso.
+  Future<bool> _avisoSinStock(BuildContext context, CartProvider cart, Object error) async {
+    final faltantes = faltantesDeError(error);
+    if (faltantes == null) return false;
+    final lineas = mensajesDeStock(error);
+    final ajustar = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Ya no hay stock suficiente'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Otro vendedor se llevó estos pares antes. La venta NO se registró y no se cobró nada.'),
+              const SizedBox(height: 12),
+              for (final l in lineas)
+                Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('• $l')),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Revisar yo')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Ajustar mi carrito')),
+        ],
+      ),
+    );
+    if (ajustar == true) {
+      final n = ajustarCarrito(cart, faltantes);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(n == 1 ? 'Carrito ajustado (1 línea)' : 'Carrito ajustado ($n líneas)'),
+        ));
+      }
+    }
+    return true;
   }
 
   Future<void> _apartar(BuildContext context) async {
@@ -196,6 +239,7 @@ class _CartScreenState extends State<CartScreen> {
         );
       }
     } catch (e) {
+      if (context.mounted && await _avisoSinStock(context, cart, e)) return;
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(apartadoErrorMessage(e))));
       }
@@ -264,7 +308,9 @@ class _CartScreenState extends State<CartScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Carrito de Compras')),
-      body: kIsWeb
+      // Dos columnas (lista + resumen fijo de 340 px) solo caben en web ancha; en celular o en
+      // un navegador angosto la lista se aplastaba, así que ahí se usa el diseño de una columna.
+      body: kIsWeb && MediaQuery.of(context).size.width >= 700
           ? _buildWebLayout(context, cart, theme)
           : _buildMobileLayout(context, cart, theme),
     );

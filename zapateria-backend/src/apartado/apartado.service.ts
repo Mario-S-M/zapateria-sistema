@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository } from 'typeorm';
+import { reservarStock } from '../inventario/stock.helper';
 import { Apartado, EstadoApartado } from '../entities/apartado.entity';
 import { ApartadoItem } from '../entities/apartado-item.entity';
 import { Abono, MetodoAbono } from '../entities/abono.entity';
@@ -99,9 +100,8 @@ export class ApartadoService {
         );
       }
 
-      for (const i of dto.items) {
-        await this.ajustarInventario(em, i, -i.cantidad);
-      }
+      // Bloquea, valida y descuenta el stock; si no alcanza, se cancela todo el apartado.
+      await reservarStock(em, dto.items);
       return apartado.id;
     });
     return this.findOne(id);
@@ -249,6 +249,8 @@ export class ApartadoService {
         colorId: item.colorId,
         talla: item.talla,
       },
+      // Con bloqueo: dos devoluciones o ajustes al mismo tiempo no se pisan.
+      lock: { mode: 'pessimistic_write' },
     });
     if (inv) {
       inv.cantidad = Math.max(0, inv.cantidad + delta);

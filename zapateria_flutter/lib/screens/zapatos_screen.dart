@@ -10,12 +10,12 @@ import 'package:zapateria_flutter/components/image_picker_component.dart';
 import 'package:zapateria_flutter/screens/zapato_form_screen.dart';
 import 'package:zapateria_flutter/screens/inventario_screen.dart';
 import 'package:zapateria_flutter/services/inventario_service.dart';
-import 'package:zapateria_flutter/utils/talla_converter.dart';
-import 'package:zapateria_flutter/utils/tallas_zapato.dart';
 import 'package:zapateria_flutter/utils/tarifas_talla.dart';
 import 'package:zapateria_flutter/utils/busqueda_guardada.dart';
 import 'package:zapateria_flutter/components/zapato_image.dart';
 import 'package:zapateria_flutter/components/etiqueta_sheet.dart';
+import 'package:zapateria_flutter/components/agregar_carrito_sheet.dart';
+import 'package:zapateria_flutter/providers/navegacion_provider.dart';
 import 'package:zapateria_flutter/components/color_circle.dart';
 import 'package:zapateria_flutter/components/neo_style.dart';
 import 'package:zapateria_flutter/services/categoria_service.dart';
@@ -47,6 +47,10 @@ class _ZapatosScreenState extends State<ZapatosScreen> {
   final Set<int> _filterTallas = {};
   bool? _filterConExistencias;
 
+  // Calzado que acaba de escanear el usuario y la talla que detectó el código (si la trae).
+  ({String codigo, double? talla})? _tallaSugerida;
+  late final NavegacionProvider _navegacion;
+
   List<CategoriaModel> _categorias = [];
   List<InversionistaModel> _inversionistas = [];
   Map<String, int> _stockPorZapato = {};
@@ -56,6 +60,8 @@ class _ZapatosScreenState extends State<ZapatosScreen> {
   @override
   void initState() {
     super.initState();
+    _navegacion = context.read<NavegacionProvider>();
+    _navegacion.addListener(_alEscanear);
     _restoreSearch();
     _loadZapatos();
     _loadCatalogs();
@@ -69,6 +75,22 @@ class _ZapatosScreenState extends State<ZapatosScreen> {
     _searchQuery = guardada;
     if (_zapatos.isNotEmpty) _applyFilter();
     setState(() {});
+  }
+
+  /// El escáner pidió mostrar un calzado: se limpian los filtros y se busca por su código,
+  /// para que aparezca solo ese con sus precios por talla.
+  void _alEscanear() {
+    final s = _navegacion.consumir();
+    if (s == null || !mounted) return;
+    _filterCategoriaId = null;
+    _filterInversionistaId = null;
+    _filterPrecioMin = null;
+    _filterPrecioMax = null;
+    _filterTallas.clear();
+    _filterConExistencias = null;
+    _tallaSugerida = (codigo: s.codigoBarras, talla: s.talla);
+    _searchController.text = s.codigoBarras;
+    _setSearch(s.codigoBarras);
   }
 
   void _setSearch(String v) {
@@ -127,6 +149,7 @@ class _ZapatosScreenState extends State<ZapatosScreen> {
 
   @override
   void dispose() {
+    _navegacion.removeListener(_alEscanear);
     _scrollController.dispose();
     _searchController.dispose();
     super.dispose();
@@ -318,12 +341,13 @@ class _ZapatosScreenState extends State<ZapatosScreen> {
   }
 
   void _addToCart(ZapatoModel zapato, CartProvider cartProvider) {
-    showDialog(
-      context: context,
-      builder: (_) => _AddToCartDialog(
-        zapato: zapato,
-        tipoPrecio: cartProvider.tipoPrecio,
-        onAdd: ({required String? colorId, required String? colorNombre, required List<({double talla, int cantidad})> tallasCantidad}) {
+    showAgregarAlCarrito(
+      context,
+      zapato: zapato,
+      tipoPrecio: cartProvider.tipoPrecio,
+      // La talla que detectó el escáner se deja lista, solo para el calzado escaneado.
+      tallaInicial: _tallaSugerida != null && _tallaSugerida!.codigo == zapato.codigoBarras ? _tallaSugerida!.talla : null,
+      onAdd: ({required String? colorId, required String? colorNombre, required List<({double talla, int cantidad})> tallasCantidad}) {
           for (final item in tallasCantidad) {
             cartProvider.addItem(
               zapato,
@@ -339,7 +363,6 @@ class _ZapatosScreenState extends State<ZapatosScreen> {
             SnackBar(content: Text('${zapato.nombre} agregado al carrito ($total ${total == 1 ? 'par' : 'pares'})')),
           );
         },
-      ),
     );
   }
 
@@ -1090,9 +1113,6 @@ class _ZapatoCarouselState extends State<_ZapatoCarousel> {
   }
 }
 
-String _tallaDialogLabel(double t) =>
-    t % 1 == 0 ? t.toInt().toString() : t.toString();
-
 class _HormaBadge extends StatelessWidget {
   final Horma horma;
   const _HormaBadge({required this.horma});
@@ -1118,352 +1138,6 @@ class _HormaBadge extends StatelessWidget {
 }
 
 // ── Add-to-cart dialog with color + talla selection ───────────────────────────
-
-class _AddToCartDialog extends StatefulWidget {
-  final ZapatoModel zapato;
-  final TipoPrecio tipoPrecio;
-  final void Function({
-    required String? colorId,
-    required String? colorNombre,
-    required List<({double talla, int cantidad})> tallasCantidad,
-  }) onAdd;
-
-  const _AddToCartDialog({
-    required this.zapato,
-    required this.tipoPrecio,
-    required this.onAdd,
-  });
-
-  @override
-  State<_AddToCartDialog> createState() => _AddToCartDialogState();
-}
-
-class _AddToCartDialogState extends State<_AddToCartDialog> {
-  String? _selectedColorId;
-  final Map<double, int> _selectedTallas = {};
-  List<InventarioItemModel> _inventario = [];
-  bool _loadingInv = true;
-
-  List<double> get _tallas => tallasDelZapato(widget.zapato.medidaInicio, widget.zapato.medidaFin);
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.zapato.colores.isNotEmpty) {
-      _selectedColorId = widget.zapato.colores.first.colorId;
-    }
-    _loadInventario();
-  }
-
-  Future<void> _loadInventario() async {
-    try {
-      final items = await inventarioService.getByZapato(widget.zapato.id);
-      if (mounted) setState(() { _inventario = items; _loadingInv = false; });
-    } catch (_) {
-      if (mounted) setState(() => _loadingInv = false);
-    }
-  }
-
-  int _stock(String? colorId, double? talla) {
-    if (colorId == null || talla == null) return 0;
-    try {
-      return _inventario
-          .firstWhere((i) => i.colorId == colorId && i.talla == talla)
-          .cantidad;
-    } catch (_) {
-      return 0;
-    }
-  }
-
-  int get _totalItems => _selectedTallas.values.fold(0, (s, q) => s + q);
-
-  double _priceForTalla(double t) {
-    switch (widget.tipoPrecio) {
-      case TipoPrecio.publico: return widget.zapato.getPrecioPublicoForTalla(t);
-      case TipoPrecio.mayorista: return widget.zapato.getPrecioCompraForTalla(t) * 1.3;
-      case TipoPrecio.inversionista: return widget.zapato.getPrecioCompraForTalla(t) * 1.2;
-    }
-  }
-
-  double get _totalPrice {
-    double total = 0;
-    _selectedTallas.forEach((talla, qty) => total += _priceForTalla(talla) * qty);
-    return total;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colores = widget.zapato.colores;
-    final tallas = _tallas;
-    final colorNombre = colores.isEmpty
-        ? null
-        : colores.firstWhere((c) => c.colorId == _selectedColorId,
-              orElse: () => colores.first)
-            .color
-            .nombre;
-    final horma = widget.zapato.horma;
-
-    return AlertDialog(
-      title: Row(
-        children: [
-          Expanded(child: Text(widget.zapato.nombre, style: theme.textTheme.titleMedium)),
-          if (horma != Horma.normal)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: horma == Horma.amplio
-                    ? Colors.blue.shade100
-                    : Colors.orange.shade100,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                horma.label,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: horma == Horma.amplio
-                      ? Colors.blue.shade800
-                      : Colors.orange.shade800,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-        ],
-      ),
-      content: SizedBox(
-        width: 320,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Precio resumen arriba
-            Text(
-              _totalItems > 0
-                  ? '\$${formatPrice(_totalPrice)} · $_totalItems ${_totalItems == 1 ? 'par' : 'pares'}'
-                  : 'Sin selección',
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: _totalItems > 0 ? Colors.green.shade700 : theme.hintColor,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 12),
-            // Color selection
-            if (colores.isNotEmpty) ...[
-              Text('Color', style: theme.textTheme.labelLarge),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: colores.map((zc) {
-                  final selected = _selectedColorId == zc.colorId;
-                  return GestureDetector(
-                    onTap: () => setState(() {
-                      _selectedColorId = zc.colorId;
-                      _selectedTallas.clear();
-                    }),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 150),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                          color: selected ? theme.colorScheme.primary : theme.dividerColor,
-                          width: selected ? 2 : 1,
-                        ),
-                        borderRadius: BorderRadius.circular(20),
-                        color: selected ? theme.colorScheme.primaryContainer : null,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          ColorCircle(color: zc.color, size: 16),
-                          const SizedBox(width: 6),
-                          Text(zc.color.nombre, style: theme.textTheme.bodySmall),
-                        ],
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 16),
-            ],
-            // Talla selection (multi-select: toca para añadir cantidad, badge muestra el total)
-            if (tallas.isNotEmpty) ...[
-              Text('Tallas  •  toca para seleccionar', style: theme.textTheme.labelLarge),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 18,
-                children: tallas.map((t) {
-                  final count = _selectedTallas[t] ?? 0;
-                  final stock = _loadingInv ? -1 : _stock(_selectedColorId, t);
-                  final sinStock = !_loadingInv && stock == 0;
-                  final selected = count > 0;
-                  return Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      GestureDetector(
-                        onTap: sinStock ? null : () {
-                          setState(() {
-                            final current = _selectedTallas[t] ?? 0;
-                            final maxCount = (!_loadingInv && stock > 0) ? stock : 10;
-                            if (current < maxCount) {
-                              _selectedTallas[t] = current + 1;
-                            } else {
-                              _selectedTallas.remove(t);
-                            }
-                          });
-                        },
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 150),
-                          width: 58,
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          decoration: BoxDecoration(
-                            border: Border.all(
-                              color: selected
-                                  ? theme.colorScheme.primary
-                                  : sinStock
-                                      ? theme.disabledColor.withOpacity(0.3)
-                                      : theme.dividerColor,
-                              width: selected ? 2 : 1,
-                            ),
-                            borderRadius: BorderRadius.circular(8),
-                            color: selected
-                                ? theme.colorScheme.primaryContainer
-                                : sinStock
-                                    ? theme.disabledColor.withOpacity(0.05)
-                                    : null,
-                          ),
-                          child: Column(
-                            children: [
-                              Text(
-                                'MX ${_tallaDialogLabel(t)}',
-                                textAlign: TextAlign.center,
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  color: sinStock ? theme.disabledColor : theme.colorScheme.primary,
-                                ),
-                              ),
-                              Text(
-                                'EU ${_tallaDialogLabel(mxToEu(t))}',
-                                textAlign: TextAlign.center,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: sinStock ? theme.disabledColor : theme.hintColor,
-                                ),
-                              ),
-                              Text(
-                                'US ${_tallaDialogLabel(mxToUs(t))}',
-                                textAlign: TextAlign.center,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: sinStock ? theme.disabledColor : theme.hintColor,
-                                ),
-                              ),
-                              if (!_loadingInv)
-                                Container(
-                                  margin: const EdgeInsets.only(top: 2),
-                                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                                  decoration: BoxDecoration(
-                                    color: stock > 0 ? Colors.green.shade100 : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: Text(
-                                    stock > 0 ? '$stock' : '–',
-                                    textAlign: TextAlign.center,
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: stock > 0 ? Colors.green.shade800 : theme.disabledColor,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      // Badge con la cantidad seleccionada; tócalo para quitar la talla
-                      if (count > 0)
-                        Positioned(
-                          top: -8,
-                          left: -8,
-                          child: GestureDetector(
-                            onTap: () => setState(() => _selectedTallas.remove(t)),
-                            child: Container(
-                              width: 20,
-                              height: 20,
-                              decoration: BoxDecoration(
-                                color: theme.colorScheme.primary,
-                                shape: BoxShape.circle,
-                                border: Border.all(color: theme.colorScheme.surface, width: 1.5),
-                              ),
-                              child: Center(
-                                child: Text(
-                                  '$count',
-                                  style: TextStyle(
-                                    color: theme.colorScheme.onPrimary,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 12),
-            ],
-            // Resumen de selección
-            if (_selectedTallas.isNotEmpty)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.primaryContainer.withOpacity(0.5),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.check_circle_outline, size: 16, color: theme.colorScheme.primary),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        _selectedTallas.entries
-                            .map((e) => 'T${_tallaDialogLabel(e.key)}${e.value > 1 ? ' ×${e.value}' : ''}')
-                            .join(', '),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.primary,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancelar'),
-        ),
-        FilledButton(
-          onPressed: _totalItems == 0
-              ? null
-              : () {
-                  Navigator.pop(context);
-                  widget.onAdd(
-                    colorId: _selectedColorId,
-                    colorNombre: colorNombre,
-                    tallasCantidad: _selectedTallas.entries
-                        .map((e) => (talla: e.key, cantidad: e.value))
-                        .toList(),
-                  );
-                },
-          child: const Text('Agregar'),
-        ),
-      ],
-    );
-  }
-}
 
 // ── Filter chip badge ─────────────────────────────────────────────────────────
 

@@ -56,7 +56,7 @@ Standard NestJS feature-module layout. Each domain has its own folder with `modu
 
 - `zapato/` — shoe catalog CRUD; handles multi-image upload references and price ranges
 - `inventario/` — stock per (zapato, color, talla); separate from zapato for fine-grained control
-- `venta/` — sales + items; `create` decrements inventory and computes `total` server-side
+- `venta/` — sales + items; `create` computes `total` server-side and, in ONE transaction, locks and validates stock (`inventario/stock.helper.ts` → `reservarStock`) before decrementing it; if a pair is no longer available it answers 409 with `faltantes` and saves nothing. Apartados use the same helper.
 - `inversionista/` — consignment partners (investors); each zapato and venta can be tied to one
 - `apartado/` — layaway: `apartados` + `apartado_items` + `abonos` (efectivo/tarjeta). `create` descuenta inventario, `entregar` exige saldo 0 y genera la `Venta` (montoTarjeta = Σ abonos con tarjeta; sin volver a descontar stock), `cancelar` devuelve stock. Todo en transacciones. El dinero entra al cierre de caja hasta la entrega.
 - `categoria/` — shoe categories

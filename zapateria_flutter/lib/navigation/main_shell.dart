@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:zapateria_flutter/providers/navegacion_provider.dart';
 import 'package:zapateria_flutter/components/neo_style.dart';
 import 'package:zapateria_flutter/navigation/island_nav_bar.dart';
 import 'package:zapateria_flutter/screens/zapatos_screen.dart';
@@ -22,13 +24,31 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _currentIndex = 0;
+  late final NavegacionProvider _navegacion;
+  int _versionVista = 0;
 
   @override
   void initState() {
     super.initState();
+    _navegacion = context.read<NavegacionProvider>();
+    _versionVista = _navegacion.version;
+    _navegacion.addListener(_alPedirNavegar);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       UpdateService.revisarYAvisar(context);
     });
+  }
+
+  @override
+  void dispose() {
+    _navegacion.removeListener(_alPedirNavegar);
+    super.dispose();
+  }
+
+  /// El escáner pidió mostrar un calzado: se cambia a la pestaña de Zapatos (la primera).
+  void _alPedirNavegar() {
+    if (_navegacion.version == _versionVista) return;
+    _versionVista = _navegacion.version;
+    if (mounted && _currentIndex != 0) setState(() => _currentIndex = 0);
   }
 
   static const _asesorIndex = 8;

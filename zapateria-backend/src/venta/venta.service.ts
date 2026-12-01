@@ -1,11 +1,12 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { Venta } from '../entities/venta.entity';
 import { VentaItem } from '../entities/venta-item.entity';
 import { Inversionista } from '../entities/inversionista.entity';
 import { Inventario } from '../entities/inventario.entity';
 import { CreateVentaDto, UpdateVentaDto } from '../dto/venta.dto';
+import { reservarStock } from '../inventario/stock.helper';
 
 @Injectable()
 export class VentaService {
@@ -18,6 +19,7 @@ export class VentaService {
     private inversionistaRepository: Repository<Inversionista>,
     @InjectRepository(Inventario)
     private inventarioRepository: Repository<Inventario>,
+    private dataSource: DataSource,
   ) {}
 
   async findAll(
@@ -52,52 +54,51 @@ export class VentaService {
     });
   }
 
+  /**
+   * Registra la venta y descuenta el inventario en UNA transacción: o pasa todo o no pasa nada.
+   * El stock se bloquea y se valida (ver reservarStock), así que dos vendedores no pueden vender
+   * el mismo par: el segundo recibe un 409 con lo que ya no alcanza y la venta no se guarda.
+   */
   async create(createVentaDto: CreateVentaDto): Promise<Venta | null> {
     const total = createVentaDto.items.reduce(
       (sum, item) => sum + item.precioUnitario * item.cantidad,
       0,
     );
 
-    const venta = this.ventaRepository.create({
-      folio: createVentaDto.folio,
-      tipoPrecio: createVentaDto.tipoPrecio,
-      inversionistaId: createVentaDto.inversionistaId,
-      metodoPago: createVentaDto.metodoPago,
-      montoTarjeta: createVentaDto.montoTarjeta ?? 0,
-      total,
+    const id = await this.dataSource.transaction(async (em) => {
+      // Primero el stock: si no alcanza, se corta antes de guardar nada.
+      await reservarStock(em, createVentaDto.items);
+
+      const venta = await em.save(
+        em.create(Venta, {
+          folio: createVentaDto.folio,
+          tipoPrecio: createVentaDto.tipoPrecio,
+          inversionistaId: createVentaDto.inversionistaId,
+          metodoPago: createVentaDto.metodoPago,
+          montoTarjeta: createVentaDto.montoTarjeta ?? 0,
+          total,
+        }),
+      );
+
+      await em.save(
+        createVentaDto.items.map((item) =>
+          em.create(VentaItem, {
+            ventaId: venta.id,
+            zapatoId: item.zapatoId,
+            cantidad: item.cantidad,
+            precioUnitario: item.precioUnitario,
+            subtotal: item.precioUnitario * item.cantidad,
+            inversionistaId: item.inversionistaId,
+            colorId: item.colorId ?? undefined,
+            talla: item.talla ?? undefined,
+          }),
+        ),
+      );
+
+      return venta.id;
     });
 
-    const savedVenta = await this.ventaRepository.save(venta);
-
-    const ventaItems = createVentaDto.items.map((item) =>
-      this.ventaItemRepository.create({
-        ventaId: savedVenta.id,
-        zapatoId: item.zapatoId,
-        cantidad: item.cantidad,
-        precioUnitario: item.precioUnitario,
-        subtotal: item.precioUnitario * item.cantidad,
-        inversionistaId: item.inversionistaId,
-        colorId: item.colorId ?? undefined,
-        talla: item.talla ?? undefined,
-      }),
-    );
-
-    await this.ventaItemRepository.save(ventaItems);
-
-    // Decrement inventory for items that have color + talla
-    for (const item of createVentaDto.items) {
-      if (item.zapatoId && item.colorId && item.talla != null) {
-        const inv = await this.inventarioRepository.findOne({
-          where: { zapatoId: item.zapatoId, colorId: item.colorId, talla: item.talla },
-        });
-        if (inv) {
-          inv.cantidad = Math.max(0, inv.cantidad - item.cantidad);
-          await this.inventarioRepository.save(inv);
-        }
-      }
-    }
-
-    return this.findOne(savedVenta.id);
+    return this.findOne(id);
   }
 
   async update(id: string, updateVentaDto: UpdateVentaDto): Promise<Venta | null> {
