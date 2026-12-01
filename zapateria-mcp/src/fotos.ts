@@ -113,7 +113,12 @@ const slug = (s: string) =>
  */
 export async function respaldarOriginales(zap: any, apiUrl: string): Promise<{ carpeta: string; archivos: string[] }> {
   const rutas: string[] = [...new Set<string>([zap.foto, ...(zap.fotos ?? [])].filter(Boolean))];
-  const nombre = slug(`${zap.nombre}-${zap.modelo}`) || zap.id;
+  let nombre = slug(`${zap.nombre}-${zap.modelo}`) || zap.id;
+  // Dos zapatos pueden compartir nombre y modelo: si la carpeta ya es de otro, se desambigua con su ID.
+  try {
+    const dueno = JSON.parse(await fsp.readFile(path.join(carpetaOriginales(), nombre, 'LEEME-originales.json'), 'utf8'));
+    if (dueno.zapatoId && dueno.zapatoId !== zap.id) nombre = `${nombre}-${String(zap.id).slice(0, 6)}`;
+  } catch { /* carpeta nueva */ }
   const carpeta = path.join(carpetaOriginales(), nombre);
   await fsp.mkdir(carpeta, { recursive: true });
 
