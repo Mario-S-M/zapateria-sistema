@@ -1,37 +1,35 @@
 import 'package:zapateria_flutter/models/models.dart';
 
-/// Lógica de la hoja "Agregar al carrito": qué colores y tallas se pueden elegir y qué se
-/// eligió. Sin orden obligatorio: tocar un color atenúa las tallas sin stock, y tocar una
-/// talla atenúa los colores que no la tienen. Si queda un solo color posible, se elige solo.
+/// Una línea de lo que se lleva: un color en una talla.
+typedef LineaAgregar = ({String? color, double talla});
+
+/// Lógica de la hoja "Agregar al carrito". Cada línea es (color, talla), así que se puede llevar
+/// un negro en 23 y un marino en 24 a la vez. [color] es solo el color que se está mirando: cambiarlo
+/// no quita lo ya elegido.
 class SeleccionAgregar {
-  /// Tope de pares por talla cuando el producto no tiene inventario registrado.
+  /// Tope de pares por línea cuando el producto no tiene inventario registrado.
   static const int topeSinInventario = 10;
 
   final List<InventarioItemModel> inventario;
   final List<String> colorIds;
 
-  String? colorId;
-  final Map<double, int> cantidades = {};
+  /// Color que se está mirando (null solo si el producto no tiene colores).
+  String? color;
 
-  SeleccionAgregar({required this.inventario, required this.colorIds});
+  /// Lo elegido, en el orden en que se fue agregando.
+  final Map<LineaAgregar, int> lineas = {};
+
+  SeleccionAgregar({required this.inventario, required this.colorIds}) {
+    color = colorIds.isEmpty ? null : colorIds.first;
+  }
 
   /// Sin registros de inventario no hay control de stock: todo se puede elegir.
   bool get sinInventario => inventario.isEmpty;
 
   int stock(String? color, double talla) {
-    if (color == null) return 0;
     var total = 0;
     for (final i in inventario) {
       if (i.colorId == color && i.talla == talla) total += i.cantidad;
-    }
-    return total;
-  }
-
-  /// Pares de [talla] sumando todos los colores.
-  int stockTalla(double talla) {
-    var total = 0;
-    for (final i in inventario) {
-      if (i.talla == talla) total += i.cantidad;
     }
     return total;
   }
@@ -45,110 +43,72 @@ class SeleccionAgregar {
     return total;
   }
 
-  int stockMaximo(double talla) {
-    if (sinInventario) return topeSinInventario;
-    return colorId == null ? stockTalla(talla) : stock(colorId, talla);
+  /// Pares que ya se llevan de un color.
+  int llevaColor(String? color) =>
+      lineas.entries.where((e) => e.key.color == color).fold(0, (s, e) => s + e.value);
+
+  int pares(String? color, double talla) => lineas[(color: color, talla: talla)] ?? 0;
+
+  int stockMaximo(String? color, double talla) => sinInventario ? topeSinInventario : stock(color, talla);
+
+  bool tallaHabilitada(String? color, double talla) => sinInventario || stock(color, talla) > 0;
+
+  bool colorHabilitado(String color) => sinInventario || stockColor(color) > 0;
+
+  /// ¿Algún color tiene esta talla? (para apagar las tallas agotadas en todos).
+  bool tallaExiste(double talla) => colorIds.isEmpty ? tallaHabilitada(null, talla) : colorIds.any((c) => tallaHabilitada(c, talla));
+
+  /// Elige el color que se mira. No toca lo ya elegido.
+  void elegirColor(String nuevo) {
+    if (colorHabilitado(nuevo)) color = nuevo;
   }
 
-  /// ¿Se puede elegir esta talla? Con color elegido, si tiene stock en ese color; sin color,
-  /// si algún color la tiene.
-  bool tallaHabilitada(double talla) {
-    if (sinInventario) return true;
-    if (colorId != null) return stock(colorId, talla) > 0;
-    return colorIds.any((c) => stock(c, talla) > 0) || stockTalla(talla) > 0;
-  }
-
-  /// ¿Se puede elegir este color? Debe tener stock en todas las tallas ya elegidas; si no hay
-  /// ninguna elegida, que tenga stock en alguna talla.
-  bool colorHabilitado(String color) {
-    if (sinInventario) return true;
-    if (cantidades.isEmpty) return stockColor(color) > 0;
-    return cantidades.keys.every((t) => stock(color, t) > 0);
-  }
-
-  List<String> get coloresPosibles => colorIds.where(colorHabilitado).toList();
-
-  void elegirColor(String color) {
-    if (!colorHabilitado(color)) return;
-    colorId = color;
-    if (sinInventario) return;
-    // Sin color se pudo pedir más pares de los que tiene este color: se ajusta a su stock.
-    for (final t in cantidades.keys.toList()) {
-      final tope = stock(color, t);
-      if (tope == 0) {
-        cantidades.remove(t);
-      } else if (cantidades[t]! > tope) {
-        cantidades[t] = tope;
-      }
-    }
-  }
-
-  void quitarColor() => colorId = null;
-
-  /// Suma un par de [talla] (sin pasarse del stock). Devuelve false si no se pudo.
-  bool agregarTalla(double talla) {
-    if (!tallaHabilitada(talla)) return false;
-    final actual = cantidades[talla] ?? 0;
-    // El tope considera el color si ya hay uno; si no, se calcula al elegirlo.
-    final tope = stockMaximo(talla);
-    if (actual >= tope) return false;
-    cantidades[talla] = actual + 1;
-    _autoElegirColor();
+  /// Un par más de (color actual, [talla]). Devuelve false si ya no hay.
+  bool agregar(double talla) {
+    if (!tallaHabilitada(color, talla)) return false;
+    final llave = (color: color, talla: talla);
+    final actual = lineas[llave] ?? 0;
+    if (actual >= stockMaximo(color, talla)) return false;
+    lineas[llave] = actual + 1;
     return true;
   }
 
-  void quitarUnPar(double talla) {
-    final actual = cantidades[talla] ?? 0;
+  void quitarUnPar(LineaAgregar linea) {
+    final actual = lineas[linea] ?? 0;
     if (actual <= 1) {
-      cantidades.remove(talla);
+      lineas.remove(linea);
     } else {
-      cantidades[talla] = actual - 1;
+      lineas[linea] = actual - 1;
     }
   }
 
-  void quitarTalla(double talla) => cantidades.remove(talla);
-
-  void limpiar() {
-    cantidades.clear();
-  }
-
-  /// Si no hay color elegido y solo uno cumple con las tallas elegidas, se elige.
-  void _autoElegirColor() {
-    if (colorId != null || sinInventario) return;
-    final posibles = coloresPosibles;
-    if (posibles.length == 1) colorId = posibles.first;
-  }
-
-  /// Para dejar lista una talla (por ejemplo la detectada al escanear). Devuelve si se aplicó.
-  bool preseleccionarTalla(double talla) => agregarTalla(talla);
-
-  /// Si hay un solo color con stock, o el producto tiene un solo color, se deja elegido.
-  void preseleccionarColorUnico() {
-    if (colorId != null) return;
-    if (colorIds.length == 1) {
-      colorId = colorIds.first;
-      return;
+  /// Deja lista una talla (por ejemplo la detectada al escanear): se mira en el primer color que
+  /// la tenga. No agrega pares; solo coloca la vista. Devuelve si algún color la tiene.
+  bool prepararTalla(double talla) {
+    if (colorIds.isEmpty) return tallaHabilitada(null, talla);
+    for (final c in colorIds) {
+      if (tallaHabilitada(c, talla)) {
+        color = c;
+        return true;
+      }
     }
-    _autoElegirColor();
+    return false;
   }
 
-  int get totalPares => cantidades.values.fold(0, (s, q) => s + q);
-
-  bool get hayColores => colorIds.isNotEmpty;
-
-  /// ¿Falta algo para poder agregar? Devuelve el mensaje o null si ya se puede.
-  String? get pendiente {
-    if (cantidades.isEmpty) return hayColores && colorId == null ? 'Elige un color y una talla' : 'Elige una talla';
-    if (hayColores && colorId == null) return 'Elige un color';
-    return null;
+  /// Arranca mirando el primer color que tenga pares.
+  void colorInicial() {
+    if (colorIds.isEmpty) return;
+    color = colorIds.firstWhere(colorHabilitado, orElse: () => colorIds.first);
   }
 
-  bool get puedeAgregar => totalPares > 0 && pendiente == null;
+  int get totalPares => lineas.values.fold(0, (s, q) => s + q);
+
+  bool get puedeAgregar => totalPares > 0;
 
   /// Total en pesos según un precio por talla.
   double total(double Function(double talla) precio) {
     var t = 0.0;
-    cantidades.forEach((talla, q) => t += precio(talla) * q);
+    lineas.forEach((l, q) => t += precio(l.talla) * q);
     return t;
   }
 }

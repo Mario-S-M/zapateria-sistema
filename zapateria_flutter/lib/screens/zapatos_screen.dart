@@ -347,22 +347,22 @@ class _ZapatosScreenState extends State<ZapatosScreen> {
       tipoPrecio: cartProvider.tipoPrecio,
       // La talla que detectó el escáner se deja lista, solo para el calzado escaneado.
       tallaInicial: _tallaSugerida != null && _tallaSugerida!.codigo == zapato.codigoBarras ? _tallaSugerida!.talla : null,
-      onAdd: ({required String? colorId, required String? colorNombre, required List<({double talla, int cantidad})> tallasCantidad}) {
-          for (final item in tallasCantidad) {
-            cartProvider.addItem(
-              zapato,
-              item.cantidad,
-              _getPrecioForTalla(zapato, cartProvider.tipoPrecio, item.talla),
-              colorId: colorId,
-              colorNombre: colorNombre,
-              talla: item.talla,
-            );
-          }
-          final total = tallasCantidad.fold(0, (s, i) => s + i.cantidad);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('${zapato.nombre} agregado al carrito ($total ${total == 1 ? 'par' : 'pares'})')),
+      onAdd: (lineas) {
+        for (final l in lineas) {
+          cartProvider.addItem(
+            zapato,
+            l.cantidad,
+            _getPrecioForTalla(zapato, cartProvider.tipoPrecio, l.talla),
+            colorId: l.colorId,
+            colorNombre: l.colorNombre,
+            talla: l.talla,
           );
-        },
+        }
+        final total = lineas.fold(0, (s, l) => s + l.cantidad);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${zapato.nombre} agregado al carrito ($total ${total == 1 ? 'par' : 'pares'})')),
+        );
+      },
     );
   }
 

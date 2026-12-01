@@ -11,109 +11,108 @@ void main() {
       [_inv('negro', 24, 2), _inv('negro', 25, 1), _inv('azul', 25, 3), _inv('azul', 26, 1)];
   SeleccionAgregar sel() => SeleccionAgregar(inventario: inventario(), colorIds: ['negro', 'azul']);
 
-  group('sin orden obligatorio', () {
-    test('talla primero: atenúa los colores que no la tienen y elige el único posible', () {
+  group('colores distintos en el mismo pedido', () {
+    test('un negro en 24 y un azul en 26 conviven; cambiar de color no quita nada', () {
       final s = sel();
-      expect(s.agregarTalla(24), isTrue);          // solo el negro tiene 24
-      expect(s.colorId, 'negro');                  // se eligió solo
-      expect(s.colorHabilitado('azul'), isFalse);
-    });
-
-    test('talla con dos colores posibles no elige color y deja las dos opciones', () {
-      final s = sel();
-      s.agregarTalla(25);
-      expect(s.colorId, isNull);
-      expect(s.coloresPosibles, ['negro', 'azul']);
-      expect(s.pendiente, 'Elige un color');
-      expect(s.puedeAgregar, isFalse);
+      s.elegirColor('negro');
+      expect(s.agregar(24), isTrue);
       s.elegirColor('azul');
-      expect(s.puedeAgregar, isTrue);
+      expect(s.agregar(26), isTrue);
+      expect(s.lineas.length, 2);
+      expect(s.pares('negro', 24), 1);
+      expect(s.pares('azul', 26), 1);
+      s.elegirColor('negro');
+      expect(s.pares('azul', 26), 1);
     });
-
-    test('color primero: solo se habilitan las tallas con stock en ese color', () {
-      final s = sel()..elegirColor('azul');
-      expect(s.tallaHabilitada(25), isTrue);
-      expect(s.tallaHabilitada(26), isTrue);
-      expect(s.tallaHabilitada(24), isFalse);
-      expect(s.agregarTalla(24), isFalse);
-    });
-
-    test('varias tallas: el color debe tener stock en todas', () {
+    test('la misma talla en dos colores son dos líneas', () {
       final s = sel();
-      s.agregarTalla(25);
-      s.agregarTalla(26); // solo azul tiene 26
-      expect(s.colorId, 'azul');
-      expect(s.colorHabilitado('negro'), isFalse);
+      s.elegirColor('negro');
+      s.agregar(25);
+      s.elegirColor('azul');
+      s.agregar(25);
+      expect(s.lineas.length, 2);
+      expect(s.totalPares, 2);
+    });
+    test('lo que se lleva de cada color', () {
+      final s = sel();
+      s.agregar(24);
+      s.agregar(24);
+      s.elegirColor('azul');
+      s.agregar(26);
+      expect(s.llevaColor('negro'), 2);
+      expect(s.llevaColor('azul'), 1);
+    });
+  });
+
+  group('stock por color', () {
+    test('no pasa del stock de ese color y talla', () {
+      final s = sel();
+      s.elegirColor('negro');
+      expect(s.agregar(25), isTrue);
+      expect(s.agregar(25), isFalse); // negro 25 solo tiene 1
+      s.elegirColor('azul');
+      expect(s.agregar(25), isTrue); // azul 25 tiene 3
+    });
+    test('una talla que ese color no tiene no se puede agregar', () {
+      final s = sel();
+      s.elegirColor('negro');
+      expect(s.tallaHabilitada('negro', 26), isFalse);
+      expect(s.agregar(26), isFalse);
+      expect(s.tallaExiste(26), isTrue); // en azul sí hay
+      expect(s.tallaExiste(30), isFalse);
+    });
+    test('un color sin pares no se puede mirar', () {
+      final s = SeleccionAgregar(inventario: [_inv('negro', 24, 1), _inv('azul', 25, 0)], colorIds: ['negro', 'azul']);
+      s.elegirColor('azul');
+      expect(s.color, 'negro');
     });
   });
 
   group('cantidades', () {
-    test('no pasa del stock del color elegido', () {
-      final s = sel()..elegirColor('negro');
-      expect(s.agregarTalla(25), isTrue);
-      expect(s.agregarTalla(25), isFalse); // solo hay 1
-      expect(s.cantidades[25], 1);
-    });
-
-    test('sin color, el tope es el stock sumado de la talla', () {
+    test('quitar un par resta de uno en uno y al llegar a 0 quita la línea', () {
       final s = sel();
-      for (var i = 0; i < 4; i++) { s.agregarTalla(25); }
-      expect(s.cantidades[25], 4); // 1 negro + 3 azul
-      expect(s.agregarTalla(25), isFalse);
+      s.agregar(24);
+      s.agregar(24);
+      final linea = (color: 'negro', talla: 24.0);
+      s.quitarUnPar(linea);
+      expect(s.pares('negro', 24), 1);
+      s.quitarUnPar(linea);
+      expect(s.lineas.isEmpty, isTrue);
     });
-
-    test('al elegir color después, las cantidades se ajustan al stock de ese color', () {
-      final s = sel();
-      for (var i = 0; i < 4; i++) { s.agregarTalla(25); } // 4 pares sin color (1 negro + 3 azul)
-      s.elegirColor('negro');                              // el negro solo tiene 1
-      expect(s.cantidades[25], 1);
-    });
-
-    test('quitar un par resta de uno en uno y al llegar a 0 quita la talla', () {
-      final s = sel()..elegirColor('negro');
-      s.agregarTalla(24); s.agregarTalla(24);
-      s.quitarUnPar(24);
-      expect(s.cantidades[24], 1);
-      s.quitarUnPar(24);
-      expect(s.cantidades.containsKey(24), isFalse);
-    });
-
     test('el total usa el precio de cada talla', () {
-      final s = sel()..elegirColor('azul');
-      s.agregarTalla(25); s.agregarTalla(25); s.agregarTalla(26);
-      expect(s.totalPares, 3);
-      expect(s.total((t) => t == 26 ? 400 : 350), 350 * 2 + 400);
+      final s = sel();
+      s.agregar(24);
+      s.elegirColor('azul');
+      s.agregar(26);
+      expect(s.total((t) => t == 24 ? 300 : 340), 640);
     });
   });
 
   group('producto sin inventario registrado', () {
     test('todo se puede elegir y el tope es 10', () {
-      final s = SeleccionAgregar(inventario: const [], colorIds: ['negro', 'azul']);
-      expect(s.sinInventario, isTrue);
-      expect(s.tallaHabilitada(30), isTrue);
-      for (var i = 0; i < 10; i++) { expect(s.agregarTalla(30), isTrue); }
-      expect(s.agregarTalla(30), isFalse);
+      final s = SeleccionAgregar(inventario: const [], colorIds: ['negro']);
+      for (var i = 0; i < 10; i++) {
+        expect(s.agregar(24), isTrue);
+      }
+      expect(s.agregar(24), isFalse);
     });
   });
 
-  group('preselección', () {
-    test('un solo color: queda elegido', () {
-      final s = SeleccionAgregar(inventario: [_inv('negro', 24, 1)], colorIds: ['negro'])..preseleccionarColorUnico();
-      expect(s.colorId, 'negro');
+  group('arranque', () {
+    test('empieza mirando el primer color con pares', () {
+      final s = SeleccionAgregar(inventario: [_inv('negro', 24, 0), _inv('azul', 25, 2)], colorIds: ['negro', 'azul']);
+      s.colorInicial();
+      expect(s.color, 'azul');
     });
-
-    test('talla detectada al escanear se deja lista', () {
-      final s = sel()..preseleccionarTalla(24);
-      expect(s.cantidades[24], 1);
-      expect(s.colorId, 'negro');
-      expect(s.puedeAgregar, isTrue);
-    });
-
-    test('los mensajes de lo que falta', () {
+    test('la talla escaneada se mira en el primer color que la tenga, sin agregar pares', () {
       final s = sel();
-      expect(s.pendiente, 'Elige un color y una talla');
-      s.elegirColor('azul');
-      expect(s.pendiente, 'Elige una talla');
+      expect(s.prepararTalla(26), isTrue);
+      expect(s.color, 'azul');
+      expect(s.totalPares, 0);
+      expect(s.prepararTalla(30), isFalse);
+    });
+    test('sin pares no se puede agregar', () {
+      expect(sel().puedeAgregar, isFalse);
     });
   });
 }
