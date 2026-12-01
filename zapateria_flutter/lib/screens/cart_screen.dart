@@ -29,6 +29,12 @@ class _CartScreenState extends State<CartScreen> {
   final TextEditingController _montoTarjetaCtrl = TextEditingController();
   final TextEditingController _billeteCtrl = TextEditingController();
 
+  /// En celular el carrito va en dos pasos: 0 = revisar los pares, 1 = cobrar.
+  int _paso = 0;
+
+  /// Pares que el vendedor ya marcó como revisados (por la llave de la línea).
+  final Set<String> _revisados = {};
+
   @override
   void initState() {
     super.initState();
@@ -144,6 +150,8 @@ class _CartScreenState extends State<CartScreen> {
       cart.clearCart();
       _montoTarjetaCtrl.clear();
       _billeteCtrl.clear();
+      _paso = 0;
+      _revisados.clear();
 
       if (context.mounted) {
         Navigator.push(
@@ -190,6 +198,7 @@ class _CartScreenState extends State<CartScreen> {
     );
     if (ajustar == true) {
       final n = ajustarCarrito(cart, faltantes);
+      if (mounted) setState(() => _paso = 0);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(n == 1 ? 'Carrito ajustado (1 línea)' : 'Carrito ajustado ($n líneas)'),
@@ -232,6 +241,8 @@ class _CartScreenState extends State<CartScreen> {
       cart.clearCart();
       _montoTarjetaCtrl.clear();
       _billeteCtrl.clear();
+      _paso = 0;
+      _revisados.clear();
       if (context.mounted) {
         Navigator.push(
           context,
@@ -306,13 +317,34 @@ class _CartScreenState extends State<CartScreen> {
       );
     }
 
+    final dosPasos = !(kIsWeb && MediaQuery.of(context).size.width >= 700);
     return Scaffold(
-      appBar: AppBar(title: const Text('Carrito de Compras')),
+      appBar: AppBar(
+        title: Text(!dosPasos
+            ? 'Carrito de Compras'
+            : (_paso == 0 ? 'Revisar pares' : 'Cobrar')),
+        leading: dosPasos && _paso == 1
+            ? IconButton(
+                icon: const Icon(Icons.arrow_back),
+                tooltip: 'Volver a revisar',
+                onPressed: () => setState(() => _paso = 0),
+              )
+            : null,
+        bottom: dosPasos
+            ? PreferredSize(
+                preferredSize: const Size.fromHeight(26),
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text('Paso ${_paso + 1} de 2', style: theme.textTheme.bodySmall),
+                ),
+              )
+            : null,
+      ),
       // Dos columnas (lista + resumen fijo de 340 px) solo caben en web ancha; en celular o en
       // un navegador angosto la lista se aplastaba, así que ahí se usa el diseño de una columna.
-      body: kIsWeb && MediaQuery.of(context).size.width >= 700
+      body: !dosPasos
           ? _buildWebLayout(context, cart, theme)
-          : _buildMobileLayout(context, cart, theme),
+          : (_paso == 0 ? _buildRevisar(context, cart, theme) : _buildCobrar(context, cart, theme)),
     );
   }
 
@@ -399,69 +431,255 @@ class _CartScreenState extends State<CartScreen> {
     );
   }
 
-  Widget _buildMobileLayout(BuildContext context, CartProvider cart, ThemeData theme) {
+  // ── Paso 1: revisar par por par ────────────────────────────────────────────
+
+  String _tallaTexto(double t) => t % 1 == 0 ? t.toInt().toString() : t.toString();
+
+  Widget _buildRevisar(BuildContext context, CartProvider cart, ThemeData theme) {
+    final t = NeoTheme.of(context);
+    _revisados.removeWhere((k) => !cart.items.any((i) => i.key == k));
+    final total = cart.items.length;
+    final hechos = _revisados.length;
+    final pares = cart.items.fold(0, (s, i) => s + i.cantidad);
+    final todos = hechos == total;
+
     return Column(
       children: [
         Expanded(
           child: ListView.builder(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             itemCount: cart.items.length,
-            itemBuilder: (context, index) {
-              final item = cart.items[index];
-              return NeoCard(
-                padding: EdgeInsets.zero,
-                margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  leading: ZapatoImage(imageUrl: item.zapato.foto, height: 50, width: 50, borderRadius: 8),
-                  title: Text(item.zapato.nombre, style: theme.textTheme.titleMedium),
-                  subtitle: Column(
+            itemBuilder: (context, index) => _tarjetaRevisar(cart.items[index], cart, theme, t),
+          ),
+        ),
+        Container(
+          padding: EdgeInsets.fromLTRB(16, 12, 16, 14 + MediaQuery.of(context).padding.bottom),
+          decoration: BoxDecoration(color: t.paper, border: Border(top: BorderSide(color: t.border))),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('\$${formatPrice(cart.total)}',
+                        style: theme.textTheme.titleLarge?.copyWith(color: t.accent, fontWeight: FontWeight.w700)),
+                    Text(
+                      '$pares ${pares == 1 ? 'par' : 'pares'} · ${todos ? 'todo revisado' : '$hechos de $total revisados'}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: todos ? t.accent : t.muted,
+                        fontWeight: todos ? FontWeight.w600 : FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              SizedBox(
+                height: 50,
+                child: ElevatedButton.icon(
+                  onPressed: () => setState(() => _paso = 1),
+                  icon: const Icon(Icons.arrow_forward, size: 20),
+                  iconAlignment: IconAlignment.end,
+                  label: const Text('Continuar'),
+                  style: ElevatedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 20)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _tarjetaRevisar(CartItem item, CartProvider cart, ThemeData theme, NeoTheme t) {
+    final ok = _revisados.contains(item.key);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: NeoCard(
+        padding: const EdgeInsets.all(12),
+        color: ok ? t.accentSoft : null,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ZapatoImage(imageUrl: item.zapato.foto, height: 76, width: 76, borderRadius: 8),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      Text(item.zapato.nombre, style: theme.textTheme.titleMedium, maxLines: 2, overflow: TextOverflow.ellipsis),
                       Text(item.zapato.modelo, style: theme.textTheme.bodySmall),
+                      const SizedBox(height: 6),
                       if (item.colorNombre != null || item.talla != null)
                         Text(
                           [
                             if (item.colorNombre != null) item.colorNombre!,
-                            if (item.talla != null) 'T${item.talla! % 1 == 0 ? item.talla!.toInt() : item.talla}',
-                          ].join(' · '),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.primary,
-                            fontWeight: FontWeight.w500,
+                            if (item.talla != null) 'Talla ${_tallaTexto(item.talla!)}',
+                          ].join('  ·  '),
+                          style: theme.textTheme.titleMedium?.copyWith(color: t.accent, fontWeight: FontWeight.w700),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                // Marca de "ya lo revisé"
+                InkWell(
+                  borderRadius: BorderRadius.circular(24),
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    setState(() => ok ? _revisados.remove(item.key) : _revisados.add(item.key));
+                  },
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: ok ? t.accent : t.paper,
+                      border: Border.all(color: ok ? t.accent : t.border, width: 1.5),
+                    ),
+                    child: Icon(Icons.check, color: ok ? t.onAccent : t.muted, size: 24),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                NeoIconButton(
+                  icon: Icons.remove,
+                  tooltip: 'Quitar un par',
+                  size: 40,
+                  onTap: () => cart.updateQuantity(item.key, item.cantidad - 1),
+                ),
+                SizedBox(
+                  width: 44,
+                  child: Text('${item.cantidad}',
+                      textAlign: TextAlign.center, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+                ),
+                NeoIconButton(
+                  icon: Icons.add,
+                  tooltip: 'Agregar un par',
+                  size: 40,
+                  onTap: () => cart.updateQuantity(item.key, item.cantidad + 1),
+                ),
+                const Spacer(),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text('\$${formatPrice(item.subtotal)}',
+                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                    if (item.cantidad > 1)
+                      Text('${item.cantidad} × \$${formatPrice(item.precioUnitario)}', style: theme.textTheme.bodySmall),
+                  ],
+                ),
+                const SizedBox(width: 4),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline, color: Colors.red),
+                  tooltip: 'Quitar del carrito',
+                  onPressed: () => cart.removeItem(item.key),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── Paso 2: cobrar ─────────────────────────────────────────────────────────
+
+  Widget _buildCobrar(BuildContext context, CartProvider cart, ThemeData theme) {
+    final t = NeoTheme.of(context);
+    final pares = cart.items.fold(0, (s, i) => s + i.cantidad);
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Resumen de lo revisado, una línea por par; para corregir se vuelve al paso 1.
+                NeoCard(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text('$pares ${pares == 1 ? 'par' : 'pares'}', style: theme.textTheme.titleMedium),
+                          const Spacer(),
+                          TextButton.icon(
+                            onPressed: () => setState(() => _paso = 0),
+                            icon: const Icon(Icons.edit_outlined, size: 18),
+                            label: const Text('Cambiar'),
+                          ),
+                        ],
+                      ),
+                      for (final i in cart.items)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 3),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${i.cantidad}×  ${i.zapato.nombre}'
+                                  '${i.colorNombre != null ? ' · ${i.colorNombre}' : ''}'
+                                  '${i.talla != null ? ' · T${_tallaTexto(i.talla!)}' : ''}',
+                                  style: theme.textTheme.bodySmall,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              Text('\$${formatPrice(i.subtotal)}', style: theme.textTheme.bodySmall),
+                            ],
                           ),
                         ),
-                      Text('\$${formatPrice(item.precioUnitario)}',
-                          style: theme.textTheme.bodyMedium?.copyWith(color: Colors.blue.shade700)),
                     ],
                   ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                          icon: const Icon(Icons.remove_circle_outline),
-                          onPressed: () => cart.updateQuantity(item.key, item.cantidad - 1)),
-                      Text('${item.cantidad}', style: theme.textTheme.titleMedium),
-                      IconButton(
-                          icon: const Icon(Icons.add_circle_outline),
-                          onPressed: () => cart.updateQuantity(item.key, item.cantidad + 1)),
-                      IconButton(
-                          icon: const Icon(Icons.delete_outline, color: Colors.red),
-                          onPressed: () => cart.removeItem(item.key)),
-                    ],
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 ),
-              );
-            },
+                const SizedBox(height: 12),
+                NeoCard(
+                  padding: const EdgeInsets.all(16),
+                  child: _buildPaymentControls(context, cart, theme),
+                ),
+              ],
+            ),
           ),
         ),
-        _CartBottomBar(
-          cart: cart,
-          theme: theme,
-          inversionistas: _inversionistas,
-          paymentControls: _buildPaymentControls(context, cart, theme),
-          onCheckout: () => _checkout(context),
-          onApartar: () => _apartar(context),
-          onChangeTipo: () => _showTipoPrecioSheet(context, cart),
+        Container(
+          padding: EdgeInsets.fromLTRB(16, 12, 16, 14 + MediaQuery.of(context).padding.bottom),
+          decoration: BoxDecoration(color: t.paper, border: Border(top: BorderSide(color: t.border))),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('Total', style: theme.textTheme.titleLarge),
+                  Text('\$${formatPrice(cart.total)}',
+                      style: theme.textTheme.headlineSmall?.copyWith(color: t.accent, fontWeight: FontWeight.w700)),
+                ],
+              ),
+              const SizedBox(height: 10),
+              ElevatedButton(
+                onPressed: () => _checkout(context),
+                style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+                child: const Text('Finalizar Venta', style: TextStyle(fontSize: 17)),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => _apartar(context),
+                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+                icon: const Icon(Icons.bookmark_add_outlined),
+                label: const Text('Apartar'),
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -721,65 +939,6 @@ class _WebCartItem extends StatelessWidget {
 }
 
 // ── Mobile bottom bar ─────────────────────────────────────────────────────────
-
-class _CartBottomBar extends StatelessWidget {
-  final CartProvider cart;
-  final ThemeData theme;
-  final List<InversionistaModel> inversionistas;
-  final Widget paymentControls;
-  final VoidCallback onCheckout;
-  final VoidCallback onApartar;
-  final VoidCallback onChangeTipo;
-
-  const _CartBottomBar({
-    required this.cart,
-    required this.theme,
-    required this.inversionistas,
-    required this.paymentControls,
-    required this.onCheckout,
-    required this.onApartar,
-    required this.onChangeTipo,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return NeoCard(
-      padding: EdgeInsets.zero,
-      margin: const EdgeInsets.all(16),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            paymentControls,
-            const Divider(),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Total:', style: theme.textTheme.headlineMedium),
-                Text('\$${formatPrice(cart.total)}',
-                    style: theme.textTheme.headlineMedium?.copyWith(color: Colors.green.shade700)),
-              ],
-            ),
-            const SizedBox(height: 12),
-            ElevatedButton(
-              onPressed: onCheckout,
-              style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
-              child: const Text('Finalizar Venta', style: TextStyle(fontSize: 18)),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: onApartar,
-              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
-              icon: const Icon(Icons.bookmark_add_outlined),
-              label: const Text('Apartar'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 

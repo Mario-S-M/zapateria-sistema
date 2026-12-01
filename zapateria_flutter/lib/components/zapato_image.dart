@@ -39,8 +39,11 @@ class ZapatoImage extends StatelessWidget {
     // sin esto, una foto de 1600px se decodifica completa aunque el widget
     // mida 80px, desperdiciando memoria y tiempo en cada render.
     final dpr = MediaQuery.of(context).devicePixelRatio;
+    // Solo UNA de las dos medidas: si se fijan ancho y alto a la vez, Flutter decodifica la foto
+    // forzada a esa caja y la deforma (en el visor, una foto cuadrada se estiraba a lo alto).
+    // Con una sola, se conserva la proporción original.
     final cacheWidth = width.isFinite ? (width * dpr).round() : null;
-    final cacheHeight = height.isFinite ? (height * dpr).round() : null;
+    final cacheHeight = !width.isFinite && height.isFinite ? (height * dpr).round() : null;
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
