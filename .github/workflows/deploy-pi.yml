@@ -10,6 +10,7 @@ on:
       - "**.md"
       - ".gitignore"
       - ".github/workflows/kanban-*.yml"
+      - "zapateria-mcp/**"   # conector local de Claude: no se despliega
   workflow_dispatch:
 
 concurrency:

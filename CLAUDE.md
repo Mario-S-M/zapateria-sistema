@@ -4,10 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-POS system for "Zapatería La Prodigiosa" (shoe store). Two sub-projects:
+POS system for "Zapatería La Prodigiosa" (shoe store). Three sub-projects:
 
 - `zapateria-backend/` — NestJS 11 REST API with TypeORM + PostgreSQL
 - `zapateria_flutter/` — Flutter app targeting Android, iOS, and web
+- `zapateria-mcp/` — servidor MCP local (stdio, TypeScript) para operar toda la app desde Claude Desktop
+  (45 herramientas: catálogo, fotos, colores, tallas, inventario, ventas, apartados, auditoría). Corre en la
+  Mac y llama a la API REST de la Pi (`ZAPATERIA_API_URL`). Es independiente del `POST /mcp` del backend
+  (remoto y de solo lectura, para ElevenLabs). Ver `zapateria-mcp/README.md`; build con `npm run build`.
 
 ## Commands
 
