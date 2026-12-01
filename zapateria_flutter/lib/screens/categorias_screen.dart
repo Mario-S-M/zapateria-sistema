@@ -149,6 +149,8 @@ class _CategoriasScreenState extends State<CategoriasScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // La tabla solo cabe en web ancha; celular y navegador angosto usan la lista de tarjetas.
+    final escritorio = kIsWeb && MediaQuery.of(context).size.width >= 700;
 
     Widget body;
     if (_loading) {
@@ -170,7 +172,7 @@ class _CategoriasScreenState extends State<CategoriasScreen> {
           ],
         ),
       );
-    } else if (kIsWeb) {
+    } else if (escritorio) {
       body = _buildWebTable(theme);
     } else {
       body = _buildMobileList(theme);
@@ -189,7 +191,7 @@ class _CategoriasScreenState extends State<CategoriasScreen> {
           ),
         ],
       ),
-      body: kIsWeb
+      body: escritorio
           ? Align(
               alignment: Alignment.topCenter,
               child: ConstrainedBox(

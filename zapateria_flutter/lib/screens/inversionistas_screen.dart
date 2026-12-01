@@ -117,6 +117,8 @@ class _InversionistasScreenState extends State<InversionistasScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // La tabla solo cabe en web ancha; celular y navegador angosto usan la lista de tarjetas.
+    final escritorio = kIsWeb && MediaQuery.of(context).size.width >= 700;
 
     Widget body;
     if (_loading) {
@@ -138,7 +140,7 @@ class _InversionistasScreenState extends State<InversionistasScreen> {
           ],
         ),
       );
-    } else if (kIsWeb) {
+    } else if (escritorio) {
       body = _buildWebTable(theme);
     } else {
       body = _buildMobileList(theme);
@@ -146,7 +148,7 @@ class _InversionistasScreenState extends State<InversionistasScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Inversionistas')),
-      body: kIsWeb
+      body: escritorio
           ? Align(
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
@@ -276,19 +278,24 @@ class _InversionistasScreenState extends State<InversionistasScreen> {
                 children: [
                   if (inv.telefono != null) Text(inv.telefono!),
                   if (inv.email != null) Text(inv.email!),
-                ],
-              ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (inv.tieneTerminal) _TerminalBadge(),
-                  if (inv.tieneTerminal) const SizedBox(width: 4),
-                  _ActiveBadge(activo: inv.activo),
-                  IconButton(
-                    icon: const Icon(Icons.edit_outlined),
-                    onPressed: () => _showForm(inv),
+                  const SizedBox(height: 6),
+                  // Las etiquetas van debajo de los datos para que el nombre y el correo
+                  // tengan todo el ancho.
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      _ActiveBadge(activo: inv.activo),
+                      if (inv.tieneTerminal) _TerminalBadge(),
+                    ],
                   ),
                 ],
+              ),
+              isThreeLine: true,
+              trailing: IconButton(
+                icon: const Icon(Icons.edit_outlined),
+                tooltip: 'Editar',
+                onPressed: () => _showForm(inv),
               ),
               onLongPress: () => _delete(inv),
             ),
