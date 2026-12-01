@@ -554,12 +554,14 @@ class _ZapatosScreenState extends State<ZapatosScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final columns = (constraints.maxWidth / 260).floor().clamp(2, 6);
+        // La foto es cuadrada (mide lo mismo que el ancho de la celda) y debajo van los datos.
+        final anchoCelda = (constraints.maxWidth - 32 - 16 * (columns - 1)) / columns;
         return GridView.builder(
           controller: _scrollController,
           padding: const EdgeInsets.all(16),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: columns,
-            mainAxisExtent: 470,
+            mainAxisExtent: anchoCelda + 300,
             crossAxisSpacing: 16,
             mainAxisSpacing: 16,
           ),
@@ -883,8 +885,8 @@ class _ZapatoCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  width: 104,
-                  height: 104,
+                  width: 116,
+                  height: 116,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: NeoTheme.of(context).border),
@@ -944,9 +946,10 @@ class _ZapatoGridCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Foto de altura fija: en una fila todas las fotos y todos los botones quedan alineados.
-          SizedBox(
-            height: 170,
+          // Foto cuadrada: las imágenes de catálogo son 1:1 y así se ven completas. Al ser todas del
+          // mismo tamaño, fotos y botones quedan alineados en cada fila.
+          AspectRatio(
+            aspectRatio: 1,
             child: _ZapatoCarousel(fotos: _getEffectiveFotos(zapato), borderRadius: BorderRadius.zero),
           ),
           Container(height: 1, color: NeoTheme.of(context).border),
