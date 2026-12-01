@@ -1,3 +1,4 @@
+import 'dart:ui' show FontFeature;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:zapateria_flutter/components/neo_style.dart';
@@ -98,12 +99,15 @@ class _VentasScreenState extends State<VentasScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
+    // El diseño de escritorio (6 columnas) solo cabe en web ancha; celular y navegador angosto
+    // usan la tarjeta compacta.
+    final escritorio = kIsWeb && MediaQuery.of(context).size.width >= 700;
     Widget body;
     if (_loading) {
       body = const Center(child: CircularProgressIndicator());
     } else if (_ventas.isEmpty) {
       body = Center(child: Text('No hay ventas registradas', style: theme.textTheme.bodyLarge));
-    } else if (kIsWeb) {
+    } else if (escritorio) {
       body = _buildWebList(theme);
     } else {
       body = _buildMobileList(theme);
@@ -111,7 +115,7 @@ class _VentasScreenState extends State<VentasScreen> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Ventas')),
-      body: kIsWeb
+      body: escritorio
           ? Align(
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
@@ -191,25 +195,27 @@ class _VentaAccordion extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
         initiallyExpanded: false,
-        tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        tilePadding: EdgeInsets.symmetric(horizontal: isWeb ? 16 : 12, vertical: 4),
         childrenPadding: EdgeInsets.zero,
         shape: const Border(),
         collapsedShape: const Border(),
-        leading: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.receipt_long,
-              color: theme.colorScheme.primary,
-              size: 22,
-            ),
-          ],
-        ),
+        leading: isWeb
+            ? Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.receipt_long,
+                    color: theme.colorScheme.primary,
+                    size: 22,
+                  ),
+                ],
+              )
+            : null,
         title: isWeb ? _WebTitle(venta: venta) : _MobileTitle(venta: venta),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (hasMultipleItems)
+            if (hasMultipleItems && isWeb)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                 decoration: BoxDecoration(
@@ -320,27 +326,53 @@ class _MobileTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final t = NeoTheme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(venta.folio, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
-        const SizedBox(height: 2),
         Row(
           children: [
-            Flexible(
+            Expanded(
               child: Text(
-                _formatDate(venta.fecha),
-                style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor),
+                venta.folio,
+                maxLines: 1,
                 overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
               ),
             ),
-            const SizedBox(width: 6),
-            _TipoBadge(tipo: venta.tipoPrecioString),
+            const SizedBox(width: 8),
+            Text(
+              '\$${formatPrice(venta.total)}',
+              maxLines: 1,
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: t.accent,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
           ],
         ),
-        const SizedBox(height: 3),
-        _MetodoPagoBadge(venta: venta),
+        const SizedBox(height: 2),
+        Text(
+          _formatDate(venta.fecha),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor),
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            _TipoBadge(tipo: venta.tipoPrecioString),
+            _MetodoPagoBadge(venta: venta),
+            if (venta.items.length > 1)
+              Text('${venta.items.length} art.',
+                  style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600)),
+          ],
+        ),
       ],
     );
   }
