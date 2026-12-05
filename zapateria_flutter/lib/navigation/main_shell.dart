@@ -13,6 +13,7 @@ import 'package:zapateria_flutter/screens/inversionistas_screen.dart';
 import 'package:zapateria_flutter/screens/categorias_screen.dart';
 import 'package:zapateria_flutter/screens/apartados_screen.dart';
 import 'package:zapateria_flutter/screens/asesor_screen.dart';
+import 'package:zapateria_flutter/screens/publicaciones_screen.dart';
 import 'package:zapateria_flutter/services/update_service.dart';
 
 class MainShell extends StatefulWidget {
@@ -51,9 +52,11 @@ class _MainShellState extends State<MainShell> {
     if (mounted && _currentIndex != 0) setState(() => _currentIndex = 0);
   }
 
-  static const _asesorIndex = 8;
+  static const _marketplaceIndex = 8;
+  static const _asesorIndex = 9;
 
-  // Las pantallas fijas; Asesor se agrega en [_pagesActuales] porque necesita saber si está visible.
+  // Las pantallas fijas; Marketplace y Asesor se agregan en [_pagesActuales] porque necesitan
+  // saber si están visibles.
   final _pages = [
     const ZapatosScreen(),
     const VentasScreen(),
@@ -74,6 +77,7 @@ class _MainShellState extends State<MainShell> {
     Icons.people,
     Icons.category,
     Icons.bookmark_added,
+    Icons.storefront,
     Icons.support_agent,
   ];
 
@@ -86,11 +90,13 @@ class _MainShellState extends State<MainShell> {
     'Inversionistas',
     'Categorías',
     'Apartados',
+    'Marketplace',
     'Asesor',
   ];
 
   List<Widget> get _pagesActuales => [
         ..._pages,
+        PublicacionesScreen(activo: _currentIndex == _marketplaceIndex),
         AsesorScreen(activo: _currentIndex == _asesorIndex),
       ];
 

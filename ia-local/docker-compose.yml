@@ -1,0 +1,19 @@
+# Puerta de entrada cifrada y con contraseña al Ollama de la Mac (respaldo de la IA).
+# Antes de la primera vez: python3 ia-local/configurar.py
+# Arrancar: docker compose -f ia-local/docker-compose.yml up -d
+name: zapateria-ia-local
+
+services:
+  puerta:
+    image: nginx:1.27-alpine
+    container_name: zapateria_ia_puerta
+    restart: unless-stopped
+    environment:
+      IA_TOKEN: ${IA_TOKEN:?Falta IA_TOKEN; ejecuta ia-local/configurar.py}
+    ports:
+      - "11443:443"
+    volumes:
+      - ./nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./certs:/etc/nginx/certs:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

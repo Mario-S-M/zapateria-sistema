@@ -1,0 +1,38 @@
+import { armarFicha, precioParaTalla, textoFicha } from './ficha';
+
+const rangos = [
+  { medidaInicio: 12, medidaFin: 14, precioPublico: 300 },
+  { medidaInicio: 15, medidaFin: 17, precioPublico: 350 },
+];
+
+describe('ficha de publicación', () => {
+  it('resuelve el precio por talla igual que la app', () => {
+    expect(precioParaTalla(14.5, rangos, 500)).toBe(300);
+    expect(precioParaTalla(15, rangos, 500)).toBe(350);
+    expect(precioParaTalla(19, rangos, 500)).toBe(500);
+    expect(precioParaTalla(10, rangos, 500)).toBe(500);
+  });
+
+  it('solo incluye tallas y colores con existencia', () => {
+    const ficha = armarFicha(
+      [
+        { talla: 13, cantidad: 2, color: 'Negro' },
+        { talla: 16, cantidad: 1, color: 'Café' },
+        { talla: 17, cantidad: 0, color: 'Rojo' },
+      ],
+      rangos,
+      500,
+    );
+    expect(ficha.tallas).toEqual([13, 16]);
+    expect(ficha.colores).toEqual(['Café', 'Negro']);
+    expect(ficha.stock).toBe(3);
+    expect(ficha.precio).toBe(300);
+    expect(textoFicha(ficha)).toContain('Precio según talla');
+    expect(textoFicha(ficha)).toContain('• Café: 16');
+    expect(textoFicha(ficha)).not.toContain('Rojo');
+  });
+
+  it('usa el precio base sin existencias', () => {
+    expect(armarFicha([], rangos, 500).precio).toBe(500);
+  });
+});

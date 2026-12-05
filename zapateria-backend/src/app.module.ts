@@ -26,6 +26,9 @@ import { Marca } from './entities/marca.entity';
 import { Apartado } from './entities/apartado.entity';
 import { ApartadoItem } from './entities/apartado-item.entity';
 import { Abono } from './entities/abono.entity';
+import { Publicacion } from './entities/publicacion.entity';
+import { UsoIa } from './entities/uso-ia.entity';
+import { PublicacionModule } from './publicacion/publicacion.module';
 
 @Module({
   imports: [
@@ -53,6 +56,8 @@ import { Abono } from './entities/abono.entity';
         Apartado,
         ApartadoItem,
         Abono,
+        Publicacion,
+        UsoIa,
       ],
       synchronize: true,
       retryAttempts: 3,
@@ -74,6 +79,7 @@ import { Abono } from './entities/abono.entity';
     MarcaModule,
     ApartadoModule,
     AgenteModule,
+    PublicacionModule,
   ],
   controllers: [AppController],
   providers: [AppService],

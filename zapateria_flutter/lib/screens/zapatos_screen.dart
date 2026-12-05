@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 import 'package:zapateria_flutter/models/models.dart';
 import 'package:zapateria_flutter/providers/cart_provider.dart';
 import 'package:zapateria_flutter/services/zapato_service.dart';
+import 'package:zapateria_flutter/services/publicacion_service.dart';
+import 'package:zapateria_flutter/components/publicacion_badge.dart';
 import 'package:zapateria_flutter/utils/price_utils.dart';
 import 'package:zapateria_flutter/components/image_picker_component.dart';
 import 'package:zapateria_flutter/screens/zapato_form_screen.dart';
@@ -65,6 +67,16 @@ class _ZapatosScreenState extends State<ZapatosScreen> {
     _restoreSearch();
     _loadZapatos();
     _loadCatalogs();
+    _loadPublicaciones();
+  }
+
+  /// Solo alimenta la marca "En Marketplace"; si falla, el catálogo se ve igual.
+  Future<void> _loadPublicaciones() async {
+    try {
+      await publicacionService.getResumen();
+    } catch (e) {
+      debugPrint('Publicaciones: $e');
+    }
   }
 
   /// Recupera lo que se había buscado, para que no se borre al recargar la página.
@@ -729,6 +741,7 @@ class _TituloZapato extends StatelessWidget {
                       style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor),
                     ),
                     if (zapato.horma != Horma.normal) _HormaBadge(horma: zapato.horma),
+                    PublicacionBadge(zapatoId: zapato.id),
                   ],
                 ),
               ],
