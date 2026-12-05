@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:zapateria_flutter/components/color_circle.dart';
 import 'package:zapateria_flutter/components/cuota_ia_card.dart';
 import 'package:zapateria_flutter/components/neo_style.dart';
+import 'package:zapateria_flutter/components/publicar_redes.dart';
 import 'package:zapateria_flutter/components/publicacion_badge.dart';
 import 'package:zapateria_flutter/components/zapato_image.dart';
 import 'package:zapateria_flutter/services/api_client.dart';
@@ -359,7 +360,16 @@ class _PublicacionScreenState extends State<PublicacionScreen> {
             for (final d in p.porVerificar)
               Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('• $d')),
           ]),
-        _seccion('Publicación', [
+        _seccion('Facebook e Instagram', [
+          PublicarRedes(
+            publicacion: p,
+            guardar: _guardar,
+            alCambiar: (nueva) {
+              if (mounted) setState(() => _p = nueva);
+            },
+          ),
+        ]),
+        _seccion('Marketplace (a mano)', [
           Text(switch (p.estado) {
             EstadoPublicacion.borrador => 'Revisa el texto y márcalo como revisado.',
             EstadoPublicacion.revisada => 'Copia el anuncio, súbelo a Marketplace y pega aquí su enlace.',

@@ -6,11 +6,13 @@ import { UsoIa } from '../entities/uso-ia.entity';
 import { Inventario } from '../entities/inventario.entity';
 import { PublicacionController } from './publicacion.controller';
 import { PublicacionService } from './publicacion.service';
+import { RedesController } from '../redes/redes.controller';
+import { RedesService } from '../redes/redes.service';
 import { RedactorService } from './redactor.service';
 
 @Module({
   imports: [TypeOrmModule.forFeature([Publicacion, Zapato, Inventario, UsoIa])],
-  controllers: [PublicacionController],
-  providers: [PublicacionService, RedactorService],
+  controllers: [PublicacionController, RedesController],
+  providers: [RedesService, PublicacionService, RedactorService],
 })
 export class PublicacionModule {}

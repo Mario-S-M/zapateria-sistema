@@ -21,6 +21,12 @@ export enum EstadoPublicacion {
   PAUSADA = 'pausada',
 }
 
+export type Destino = 'facebook' | 'instagram';
+
+export type Redes = Partial<
+  Record<Destino, { id: string; url: string; fecha: string }>
+>;
+
 @Entity('publicaciones')
 @Index('idx_publicacion_zapato_canal', ['zapatoId', 'canal'], { unique: true })
 export class Publicacion {
@@ -70,6 +76,10 @@ export class Publicacion {
 
   @Column({ type: 'timestamp', nullable: true })
   publicadaEn: Date | null;
+
+  /** Dónde se publicó automáticamente (Página de Facebook, Instagram). */
+  @Column({ type: 'simple-json', nullable: true })
+  redes: Redes | null;
 
   @CreateDateColumn()
   createdAt: Date;

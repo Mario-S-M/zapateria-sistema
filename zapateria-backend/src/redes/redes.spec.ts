@@ -1,0 +1,124 @@
+import { mkdtemp, writeFile } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
+import sharp from 'sharp';
+import { EstadoPublicacion, Publicacion } from '../entities/publicacion.entity';
+import * as graph from './graph';
+import { copiaCuadrada, nombreFoto } from './imagenes';
+import { RedesService, redesDisponibles } from './redes.service';
+
+function preparar(extra: Partial<Publicacion> = {}) {
+  const p = {
+    id: 'p',
+    zapatoId: 'z',
+    estado: EstadoPublicacion.REVISADA,
+    titulo: 'Bota',
+    precio: 100,
+    descripcion: 'x',
+    redes: null,
+    ...extra,
+  } as Publicacion;
+  const update = jest.fn();
+  const s = new RedesService(
+    { findOne: () => Promise.resolve(p), update } as never,
+    {
+      findOne: () =>
+        Promise.resolve({ id: 'z', foto: 'uploads/zapatos/a.jpg', fotos: [] }),
+    } as never,
+    { find: () => Promise.resolve([{ cantidad: 1 }]) } as never,
+  );
+  return { s, p, update };
+}
+
+describe('publicar en redes', () => {
+  const env = { ...process.env };
+  beforeEach(() => {
+    Object.assign(process.env, {
+      META_PAGE_ID: '1',
+      META_PAGE_TOKEN: 'secreto',
+      META_IG_USER_ID: '2',
+      PUBLIC_URL: 'https://x.com',
+    });
+  });
+  afterEach(() => {
+    process.env = { ...env };
+    jest.restoreAllMocks();
+  });
+
+  it('no publica borradores', async () => {
+    const llamada = jest.spyOn(graph, 'graph');
+    await expect(
+      preparar({ estado: EstadoPublicacion.BORRADOR }).s.publicar('p', [
+        'facebook',
+      ]),
+    ).rejects.toThrow('revisa');
+    expect(llamada).not.toHaveBeenCalled();
+  });
+
+  it('publica en la Página y guarda el enlace', async () => {
+    const llamada = jest
+      .spyOn(graph, 'graph')
+      .mockImplementation((ruta: string) =>
+        Promise.resolve(
+          (ruta === '1_9'
+            ? { permalink_url: 'https://fb/post' }
+            : { id: '1_9' }) as never,
+        ),
+      );
+    const t = preparar();
+    const r = await t.s.publicar('p', ['facebook']);
+    expect(r.resultados[0]).toEqual({
+      destino: 'facebook',
+      ok: true,
+      url: 'https://fb/post',
+    });
+    expect(llamada).toHaveBeenCalledWith('1/photos', {
+      url: 'https://x.com/uploads/zapatos/a.jpg',
+      published: 'false',
+    });
+    expect(t.update).toHaveBeenCalled();
+  });
+
+  it('no repite donde ya está publicado, salvo que se pida', async () => {
+    const llamada = jest.spyOn(graph, 'graph');
+    const t = preparar({
+      redes: { facebook: { id: '1', url: '', fecha: '' } },
+    });
+    const r = await t.s.publicar('p', ['facebook']);
+    expect(r.resultados[0].error).toBe('Ya estaba publicado ahí');
+    expect(llamada).not.toHaveBeenCalled();
+  });
+
+  it('un error de Meta se informa sin guardar nada', async () => {
+    jest
+      .spyOn(graph, 'graph')
+      .mockRejectedValue(new Error('Meta: sin permiso'));
+    const t = preparar();
+    const r = await t.s.publicar('p', ['facebook']);
+    expect(r.resultados[0]).toMatchObject({
+      ok: false,
+      error: 'Meta: sin permiso',
+    });
+    expect(t.update).not.toHaveBeenCalled();
+  });
+
+  it('sin configuración no hay destinos', () => {
+    expect(redesDisponibles({})).toEqual({ facebook: false, instagram: false });
+  });
+
+  it('hace la copia cuadrada para Instagram sin salirse de la carpeta', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ig-'));
+    await writeFile(
+      join(dir, 'alta.jpg'),
+      await sharp({
+        create: { width: 300, height: 800, channels: 3, background: '#000' },
+      })
+        .jpeg()
+        .toBuffer(),
+    );
+    const copia = await copiaCuadrada('uploads/zapatos/alta.jpg', dir);
+    const meta = await sharp(join(dir, copia)).metadata();
+    expect([meta.width, meta.height]).toEqual([1080, 1080]);
+    expect(nombreFoto('../../etc/passwd')).toBe('passwd');
+  });
+});

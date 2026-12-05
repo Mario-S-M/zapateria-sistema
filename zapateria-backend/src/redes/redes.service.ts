@@ -1,0 +1,203 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import {
+  Destino,
+  EstadoPublicacion,
+  Publicacion,
+} from '../entities/publicacion.entity';
+import { Inventario } from '../entities/inventario.entity';
+import { Zapato } from '../entities/zapato.entity';
+import { graph } from './graph';
+import { copiaCuadrada, nombreFoto } from './imagenes';
+
+const MAX_FOTOS = 10;
+const MAX_TEXTO = 2200;
+
+export function redesDisponibles(env: NodeJS.ProcessEnv = process.env) {
+  const base = !!(env.META_PAGE_ID && env.META_PAGE_TOKEN && env.PUBLIC_URL);
+  return { facebook: base, instagram: base && !!env.META_IG_USER_ID };
+}
+
+export const textoAnuncio = (
+  p: Pick<Publicacion, 'titulo' | 'precio' | 'descripcion'>,
+) => `${p.titulo}\n$${p.precio}\n\n${p.descripcion}`.slice(0, MAX_TEXTO);
+
+const urlPublica = (archivo: string) =>
+  `${(process.env.PUBLIC_URL ?? '').replace(/\/+$/, '')}/uploads/zapatos/${archivo}`;
+
+const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export interface ResultadoRed {
+  destino: Destino;
+  ok: boolean;
+  url?: string;
+  error?: string;
+}
+
+/** Publica un anuncio revisado en la Página de Facebook y el Instagram de la zapatería. */
+@Injectable()
+export class RedesService {
+  private readonly enCurso = new Set<string>();
+
+  constructor(
+    @InjectRepository(Publicacion)
+    private publicaciones: Repository<Publicacion>,
+    @InjectRepository(Zapato) private zapatos: Repository<Zapato>,
+    @InjectRepository(Inventario) private inventario: Repository<Inventario>,
+  ) {}
+
+  async publicar(id: string, destinos: Destino[], repetir = false) {
+    const p = await this.publicaciones.findOne({ where: { id } });
+    if (!p) throw new NotFoundException('Publicación no encontrada');
+    if (p.estado === EstadoPublicacion.BORRADOR) {
+      throw new BadRequestException(
+        'Primero revisa el anuncio y marca "Ya lo revisé"',
+      );
+    }
+    const disponibles = redesDisponibles();
+    if (destinos.some((d) => !disponibles[d])) {
+      throw new ServiceUnavailableException(
+        'Facebook e Instagram no están configurados en el servidor',
+      );
+    }
+    const zapato = await this.zapatos.findOne({ where: { id: p.zapatoId } });
+    if (!zapato) throw new NotFoundException('Zapato no encontrado');
+    const filas = await this.inventario.find({
+      where: { zapatoId: zapato.id },
+    });
+    if (!filas.some((f) => f.cantidad > 0)) {
+      throw new BadRequestException('Este calzado no tiene existencias');
+    }
+    const fotos = [
+      ...new Set([zapato.foto, ...(zapato.fotos ?? [])].filter(Boolean)),
+    ].slice(0, MAX_FOTOS);
+    if (!fotos.length)
+      throw new BadRequestException('El calzado no tiene fotos');
+
+    // Un doble toque no debe publicar dos veces.
+    if (this.enCurso.has(id))
+      throw new ConflictException('Ya se está publicando este anuncio');
+    this.enCurso.add(id);
+    try {
+      const resultados: ResultadoRed[] = [];
+      for (const destino of [...new Set(destinos)]) {
+        if (p.redes?.[destino] && !repetir) {
+          resultados.push({
+            destino,
+            ok: false,
+            error: 'Ya estaba publicado ahí',
+          });
+          continue;
+        }
+        try {
+          const r =
+            destino === 'facebook'
+              ? await this.enFacebook(fotos, textoAnuncio(p))
+              : await this.enInstagram(fotos, textoAnuncio(p));
+          p.redes = {
+            ...p.redes,
+            [destino]: { ...r, fecha: new Date().toISOString() },
+          };
+          // Se guarda enseguida: si la otra red falla, esta no se repite.
+          await this.publicaciones.update(id, { redes: p.redes });
+          resultados.push({ destino, ok: true, url: r.url });
+        } catch (e) {
+          resultados.push({ destino, ok: false, error: (e as Error).message });
+        }
+      }
+      return { resultados, redes: p.redes ?? {} };
+    } finally {
+      this.enCurso.delete(id);
+    }
+  }
+
+  private async enFacebook(fotos: string[], texto: string) {
+    const pagina = process.env.META_PAGE_ID!;
+    const adjuntos: Record<string, string> = {};
+    for (const [i, foto] of fotos.entries()) {
+      const subida = await graph(`${pagina}/photos`, {
+        url: urlPublica(nombreFoto(foto)),
+        published: 'false',
+      });
+      adjuntos[`attached_media[${i}]`] = JSON.stringify({
+        media_fbid: subida.id,
+      });
+    }
+    const post = await graph(`${pagina}/feed`, { message: texto, ...adjuntos });
+    return { id: post.id, url: await this.enlace(post.id, 'permalink_url') };
+  }
+
+  private async enInstagram(fotos: string[], texto: string) {
+    const ig = process.env.META_IG_USER_ID!;
+    const urls: string[] = [];
+    for (const f of fotos) urls.push(urlPublica(await copiaCuadrada(f)));
+
+    let contenedor: string;
+    if (urls.length === 1) {
+      contenedor = (
+        await graph(`${ig}/media`, { image_url: urls[0], caption: texto })
+      ).id;
+    } else {
+      const hijos: string[] = [];
+      for (const u of urls) {
+        hijos.push(
+          (
+            await graph(`${ig}/media`, {
+              image_url: u,
+              is_carousel_item: 'true',
+            })
+          ).id,
+        );
+      }
+      contenedor = (
+        await graph(`${ig}/media`, {
+          media_type: 'CAROUSEL',
+          children: hijos.join(','),
+          caption: texto,
+        })
+      ).id;
+    }
+    await this.esperarListo(contenedor);
+    const media = await graph(`${ig}/media_publish`, {
+      creation_id: contenedor,
+    });
+    return { id: media.id, url: await this.enlace(media.id, 'permalink') };
+  }
+
+  private async esperarListo(contenedor: string) {
+    for (let i = 0; i < 20; i++) {
+      const e = await graph<{ status_code?: string }>(
+        contenedor,
+        { fields: 'status_code' },
+        'GET',
+      );
+      if (e.status_code === 'FINISHED') return;
+      if (e.status_code === 'ERROR') break;
+      await esperar(2000);
+    }
+    throw new BadRequestException(
+      'Instagram no terminó de procesar las fotos. Intenta de nuevo.',
+    );
+  }
+
+  /** Si no se obtiene el enlace, la publicación ya está hecha: no es un fallo. */
+  private async enlace(id: string, campo: 'permalink' | 'permalink_url') {
+    try {
+      const r = await graph<Record<string, string>>(
+        id,
+        { fields: campo },
+        'GET',
+      );
+      return r[campo] ?? '';
+    } catch {
+      return '';
+    }
+  }
+}

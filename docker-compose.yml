@@ -42,6 +42,11 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       CORREO_REMITENTE: ${CORREO_REMITENTE:-}
       CORREO_DUENO: ${CORREO_DUENO:-}
+      # Publicar en la Página de Facebook e Instagram
+      META_PAGE_ID: ${META_PAGE_ID:-}
+      META_PAGE_TOKEN: ${META_PAGE_TOKEN:-}
+      META_IG_USER_ID: ${META_IG_USER_ID:-}
+      PUBLIC_URL: ${PUBLIC_URL:-}
       RESUMEN_DIARIO: ${RESUMEN_DIARIO:-true}
       RESUMEN_HORA: ${RESUMEN_HORA:-21}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}

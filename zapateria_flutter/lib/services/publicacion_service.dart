@@ -79,11 +79,23 @@ class PublicacionDetalle {
   final int stock;
   final List<ColorDisponible> colores;
   final List<({double precio, List<double> tallas})> precios;
+
   /// Solo tras generar con IA: 'openrouter' o 'local'.
   final String? generadoPor;
 
+  /// Dónde se publicó automáticamente: destino → enlace.
+  final Map<String, String> redes;
+  final Set<String> redesDisponibles;
+
   PublicacionDetalle.fromJson(Map<String, dynamic> j)
-      : id = j['id'] as String,
+      : redes = {
+          for (final e in (j['redes'] as Map? ?? {}).entries) e.key as String: (e.value as Map)['url'] as String? ?? '',
+        },
+        redesDisponibles = {
+          for (final e in (j['redesDisponibles'] as Map? ?? {}).entries)
+            if (e.value == true) e.key as String,
+        },
+        id = j['id'] as String,
         generadoPor = j['generadoPor'] as String?,
         zapatoId = j['zapatoId'] as String,
         zapatoNombre = j['zapatoNombre'] as String,
@@ -114,6 +126,7 @@ class CuotaIa {
   final int limite;
   final int restantes;
   final DateTime reinicia;
+
   /// 'disponible', 'apagado' o 'sin_configurar': el Ollama de la Mac.
   final String respaldo;
   final List<({DateTime fecha, int generadas, int locales, int fallidas})> historial;
@@ -143,9 +156,7 @@ class PublicacionService {
 
   Future<List<ZapatoPublicable>> getResumen() async {
     final response = await _dio.get('/publicaciones');
-    final lista = (response.data as List)
-        .map((j) => ZapatoPublicable.fromJson(j as Map<String, dynamic>))
-        .toList();
+    final lista = (response.data as List).map((j) => ZapatoPublicable.fromJson(j as Map<String, dynamic>)).toList();
     estados.value = {
       for (final z in lista)
         if (z.estado != null) z.zapatoId: z.estado!,
@@ -199,6 +210,20 @@ class PublicacionService {
         'url': url,
         if (estado != null) 'estado': estado.name,
       }));
+
+  /// Publica en la Página de Facebook y/o Instagram. Devuelve el resultado de cada una.
+  Future<List<({String destino, bool ok, String? error})>> publicarEnRedes(
+      String id, List<String> destinos, bool repetir) async {
+    final r = await _dio.post(
+      '/publicaciones/$id/redes',
+      data: {'destinos': destinos, 'repetir': repetir},
+      options: Options(receiveTimeout: const Duration(seconds: 180)),
+    );
+    return [
+      for (final x in r.data['resultados'] as List)
+        (destino: x['destino'] as String, ok: x['ok'] as bool, error: x['error'] as String?),
+    ];
+  }
 
   Future<void> eliminar(String id) async {
     await _dio.delete('/publicaciones/$id');

@@ -11,6 +11,7 @@ import { Inventario } from '../entities/inventario.entity';
 import { UpdatePublicacionDto } from '../dto/publicacion.dto';
 import { armarFicha, Ficha, textoFicha } from './ficha';
 import { RedactorService } from './redactor.service';
+import { redesDisponibles } from '../redes/redes.service';
 import { leerFotos } from './fotos';
 import { historial, proximoReinicio } from './cuota';
 import { UsoIa } from '../entities/uso-ia.entity';
@@ -98,6 +99,7 @@ export class PublicacionService {
       ],
       ficha,
       colores: this.coloresConStock(zapato, ficha),
+      redesDisponibles: redesDisponibles(),
       alertas: this.alertas(publicacion, ficha),
     };
   }

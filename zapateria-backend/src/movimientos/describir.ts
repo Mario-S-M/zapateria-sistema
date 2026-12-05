@@ -37,6 +37,7 @@ const ESPECIALES: Record<string, string> = {
   recuperar: 'pedir recuperación',
   'cambiar-clave': 'cambiar contraseña',
   compartida: 'cambiar acceso compartido',
+  redes: 'publicar en redes',
   restablecer: 'cambiar clave',
   ticket: 'enviar ticket',
   resumen: 'enviar resumen',
