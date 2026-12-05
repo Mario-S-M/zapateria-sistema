@@ -5,10 +5,14 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Delete,
+  ParseEnumPipe,
+  Put,
 } from '@nestjs/common';
 import { ExigeSesion } from '../auth/decoradores';
 import { PublicarRedesDto } from '../dto/redes.dto';
 import { RedesService } from './redes.service';
+import type { Destino } from '../entities/publicacion.entity';
 
 @Controller('publicaciones')
 export class RedesController {
@@ -23,5 +27,21 @@ export class RedesController {
     @Body() dto: PublicarRedesDto,
   ) {
     return this.redes.publicar(id, dto.destinos, dto.repetir);
+  }
+
+  @Put(':id/redes')
+  @ExigeSesion()
+  actualizar(@Param('id', ParseUUIDPipe) id: string) {
+    return this.redes.actualizarTexto(id);
+  }
+
+  @Delete(':id/redes/:destino')
+  @ExigeSesion()
+  bajar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('destino', new ParseEnumPipe(['facebook', 'instagram']))
+    destino: Destino,
+  ) {
+    return this.redes.bajar(id, destino);
   }
 }

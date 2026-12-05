@@ -68,6 +68,114 @@ class _PublicarRedesState extends State<PublicarRedes> {
     if (mounted) setState(() => _publicando = false);
   }
 
+  Future<bool> _confirmar(String titulo, String detalle, String boton) async {
+    final si = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(titulo),
+        content: Text(detalle),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: Text(boton)),
+        ],
+      ),
+    );
+    return si == true && mounted && await confirmarAccion(context, titulo) && mounted;
+  }
+
+  Future<void> _hacer(Future<String> Function() accion) async {
+    setState(() {
+      _publicando = true;
+      _resultado = null;
+    });
+    try {
+      _resultado = await accion();
+    } catch (e) {
+      _resultado = friendlyError(e);
+    }
+    try {
+      widget.alCambiar(await publicacionService.getOne(widget.publicacion.id));
+    } catch (_) {
+      // El resultado ya se muestra; la pantalla se actualiza al volver a entrar.
+    }
+    if (mounted) setState(() => _publicando = false);
+  }
+
+  /// Baja de una o varias redes: pensado para una urgencia, así que intenta todas.
+  Future<void> _bajar(List<String> destinos) async {
+    final donde = destinos.map((d) => _nombres[d]).join(' e ');
+    if (!await _confirmar('Bajar de $donde', 'La publicación se borra de la red. No se puede deshacer.', 'Bajar'))
+      return;
+    await _hacer(() async {
+      final lineas = <String>[];
+      for (final d in destinos) {
+        try {
+          await publicacionService.bajarDeRed(widget.publicacion.id, d);
+          lineas.add('${_nombres[d]}: bajada');
+        } catch (e) {
+          lineas.add('${_nombres[d]}: NO se bajó. ${friendlyError(e)}');
+        }
+      }
+      return lineas.join('\n');
+    });
+  }
+
+  Future<void> _actualizarFacebook() async {
+    if (!await _confirmar('Actualizar en Facebook', 'El texto actual reemplaza al de la publicación.', 'Actualizar')) {
+      return;
+    }
+    await _hacer(() async {
+      await widget.guardar();
+      await publicacionService.actualizarEnFacebook(widget.publicacion.id);
+      return 'Facebook: texto actualizado';
+    });
+  }
+
+  /// Controles de lo que ya está publicado.
+  Widget _publicado(PublicacionDetalle p) {
+    final error = Theme.of(context).colorScheme.error;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final d in p.redes.keys)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.check_circle, color: Colors.green),
+            title: Text('Publicado en ${_nombres[d]}'),
+            trailing: Wrap(
+              spacing: 4,
+              children: [
+                if (p.redes[d]!.isNotEmpty)
+                  TextButton(
+                    onPressed: () => launchUrl(Uri.parse(p.redes[d]!), mode: LaunchMode.externalApplication),
+                    child: const Text('Ver'),
+                  ),
+                if (d == 'facebook')
+                  TextButton(onPressed: _publicando ? null : _actualizarFacebook, child: const Text('Actualizar')),
+                TextButton(
+                  style: TextButton.styleFrom(foregroundColor: error),
+                  onPressed: _publicando ? null : () => _bajar([d]),
+                  child: const Text('Bajar'),
+                ),
+              ],
+            ),
+          ),
+        if (p.redes.containsKey('instagram'))
+          const Text('Instagram no permite editar el texto: bájala y publícala de nuevo.'),
+        if (p.redes.length > 1) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(foregroundColor: error),
+            onPressed: _publicando ? null : () => _bajar(p.redes.keys.toList()),
+            icon: const Icon(Icons.delete_forever),
+            label: const Text('Bajar de todas (urgencia)'),
+          ),
+        ],
+        const Divider(),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = widget.publicacion;
@@ -77,6 +185,7 @@ class _PublicarRedesState extends State<PublicarRedes> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (p.redes.isNotEmpty) _publicado(p),
         for (final d in ['facebook', 'instagram'])
           if (p.redesDisponibles.contains(d))
             CheckboxListTile(
@@ -87,12 +196,6 @@ class _PublicarRedesState extends State<PublicarRedes> {
                   borrador || _publicando ? null : (v) => setState(() => v! ? _elegidas.add(d) : _elegidas.remove(d)),
               title: Text(d == 'facebook' ? 'Página de Facebook' : 'Instagram'),
               subtitle: p.redes.containsKey(d) ? const Text('Ya publicado') : null,
-              secondary: (p.redes[d] ?? '').isEmpty
-                  ? null
-                  : TextButton(
-                      onPressed: () => launchUrl(Uri.parse(p.redes[d]!), mode: LaunchMode.externalApplication),
-                      child: const Text('Ver'),
-                    ),
             ),
         if (borrador) const Text('Primero pulsa «Ya lo revisé».'),
         if (_publicando) ...[

@@ -70,7 +70,14 @@ export function describir(metodo: string, ruta: string): Descripcion {
         : (NOMBRES[base] ?? base);
   return {
     recurso,
-    accion: especial ? ESPECIALES[especial] : (VERBOS[metodo] ?? metodo),
+    accion:
+      especial === 'redes' && metodo !== 'POST'
+        ? metodo === 'DELETE'
+          ? 'bajar de redes'
+          : 'editar en redes'
+        : especial
+          ? ESPECIALES[especial]
+          : (VERBOS[metodo] ?? metodo),
     recursoId,
   };
 }

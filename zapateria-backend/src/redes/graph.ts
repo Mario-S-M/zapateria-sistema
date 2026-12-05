@@ -7,14 +7,14 @@ const logger = new Logger('MetaGraph');
 export async function graph<T = { id: string }>(
   ruta: string,
   parametros: Record<string, string> = {},
-  metodo: 'GET' | 'POST' = 'POST',
+  metodo: 'GET' | 'POST' | 'DELETE' = 'POST',
 ): Promise<T> {
   const token = process.env.META_PAGE_TOKEN ?? '';
   const consulta = new URLSearchParams(parametros);
   let res: Response;
   try {
     res = await fetch(
-      metodo === 'GET'
+      metodo !== 'POST'
         ? `${GRAPH}/${ruta}?${consulta.toString()}`
         : `${GRAPH}/${ruta}`,
       {

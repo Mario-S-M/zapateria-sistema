@@ -102,6 +102,43 @@ describe('publicar en redes', () => {
     expect(t.update).not.toHaveBeenCalled();
   });
 
+  it('baja la publicación y quita solo esa marca', async () => {
+    const llamada = jest.spyOn(graph, 'graph').mockResolvedValue({ id: 'x' });
+    const t = preparar({
+      redes: {
+        facebook: { id: '1_9', url: '', fecha: '' },
+        instagram: { id: '77', url: '', fecha: '' },
+      },
+    });
+    const r = await t.s.bajar('p', 'facebook');
+    expect(llamada).toHaveBeenCalledWith('1_9', {}, 'DELETE');
+    expect(Object.keys(r.redes)).toEqual(['instagram']);
+  });
+
+  it('si Meta no deja borrar, la marca se conserva', async () => {
+    jest
+      .spyOn(graph, 'graph')
+      .mockRejectedValue(new Error('Meta: sin permiso'));
+    const t = preparar({
+      redes: { instagram: { id: '77', url: '', fecha: '' } },
+    });
+    await expect(t.s.bajar('p', 'instagram')).rejects.toThrow('sin permiso');
+    expect(t.update).not.toHaveBeenCalled();
+  });
+
+  it('actualiza el texto en Facebook; en Instagram no se puede', async () => {
+    const llamada = jest.spyOn(graph, 'graph').mockResolvedValue({ id: 'x' });
+    await preparar({
+      redes: { facebook: { id: '1_9', url: '', fecha: '' } },
+    }).s.actualizarTexto('p');
+    expect(llamada).toHaveBeenCalledWith('1_9', { message: 'Bota\n$100\n\nx' });
+    await expect(
+      preparar({
+        redes: { instagram: { id: '7', url: '', fecha: '' } },
+      }).s.actualizarTexto('p'),
+    ).rejects.toThrow('Instagram');
+  });
+
   it('sin configuración no hay destinos', () => {
     expect(redesDisponibles({})).toEqual({ facebook: false, instagram: false });
   });

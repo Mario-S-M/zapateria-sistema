@@ -118,6 +118,45 @@ export class RedesService {
     }
   }
 
+  /**
+   * Lleva el texto actual del anuncio a lo ya publicado. Instagram no permite editar el
+   * texto por la API: ahí hay que bajar y volver a publicar.
+   */
+  async actualizarTexto(id: string) {
+    const p = await this.buscar(id);
+    const facebook = p.redes?.facebook;
+    if (!facebook) {
+      throw new BadRequestException(
+        'Solo Facebook permite editar. En Instagram hay que bajar la publicación y volver a publicar.',
+      );
+    }
+    await graph(facebook.id, { message: textoAnuncio(p) });
+    return { ok: true, redes: p.redes };
+  }
+
+  /** Borra la publicación de la red. Sirve aunque el anuncio haya cambiado de estado. */
+  async bajar(id: string, destino: Destino) {
+    const p = await this.buscar(id);
+    const publicado = p.redes?.[destino];
+    if (!publicado) throw new BadRequestException('No está publicado ahí');
+    try {
+      await graph(publicado.id, {}, 'DELETE');
+    } catch (e) {
+      // Si ya la habían borrado desde la red, solo queda quitar la marca.
+      if (!/does not exist|no existe/i.test((e as Error).message)) throw e;
+    }
+    const redes = { ...p.redes };
+    delete redes[destino];
+    await this.publicaciones.update(id, { redes });
+    return { ok: true, redes };
+  }
+
+  private async buscar(id: string) {
+    const p = await this.publicaciones.findOne({ where: { id } });
+    if (!p) throw new NotFoundException('Publicación no encontrada');
+    return p;
+  }
+
   private async enFacebook(fotos: string[], texto: string) {
     const pagina = process.env.META_PAGE_ID!;
     const adjuntos: Record<string, string> = {};

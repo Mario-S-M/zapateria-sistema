@@ -225,6 +225,16 @@ class PublicacionService {
     ];
   }
 
+  /// Lleva el texto actual a la publicación de Facebook.
+  Future<void> actualizarEnFacebook(String id) async {
+    await _dio.put('/publicaciones/$id/redes');
+  }
+
+  /// Borra la publicación de esa red.
+  Future<void> bajarDeRed(String id, String destino) async {
+    await _dio.delete('/publicaciones/$id/redes/$destino');
+  }
+
   Future<void> eliminar(String id) async {
     await _dio.delete('/publicaciones/$id');
   }
