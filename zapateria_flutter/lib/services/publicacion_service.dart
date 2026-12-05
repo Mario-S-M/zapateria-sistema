@@ -105,8 +105,12 @@ class PublicacionDetalle {
   final Map<String, String> redes;
   final Set<String> redesDisponibles;
 
+  /// Grupos de Facebook donde ya se compartió.
+  final Set<String> compartidoEn;
+
   PublicacionDetalle.fromJson(Map<String, dynamic> j)
-      : redes = {
+      : compartidoEn = {...?(j['grupos'] as Map?)?.keys.cast<String>()},
+        redes = {
           for (final e in (j['redes'] as Map? ?? {}).entries) e.key as String: (e.value as Map)['url'] as String? ?? '',
         },
         redesDisponibles = {

@@ -18,8 +18,11 @@ class PublicarRedes extends StatefulWidget {
   /// Marca el anuncio como revisado (requisito para publicar).
   final VoidCallback alRevisar;
 
-  /// Todo lo elegido quedó publicado: recibe el aviso a mostrar.
-  final ValueChanged<String>? alPublicar;
+  /// Todo lo elegido quedó publicado: recibe las redes.
+  final ValueChanged<List<String>>? alPublicar;
+
+  /// Abre el paso de compartir en grupos.
+  final VoidCallback? alCompartir;
 
   const PublicarRedes(
       {super.key,
@@ -27,7 +30,8 @@ class PublicarRedes extends StatefulWidget {
       required this.guardar,
       required this.alCambiar,
       required this.alRevisar,
-      this.alPublicar});
+      this.alPublicar,
+      this.alCompartir});
 
   @override
   State<PublicarRedes> createState() => _PublicarRedesState();
@@ -68,7 +72,7 @@ class _PublicarRedesState extends State<PublicarRedes> {
           .join('\n');
       widget.alCambiar(await publicacionService.getOne(id));
       if (mounted) setState(() => _elegidas.removeWhere((d) => resultados.any((r) => r.destino == d && r.ok)));
-      if (mounted && resultados.every((r) => r.ok)) widget.alPublicar?.call('Publicado en $donde');
+      if (mounted && resultados.every((r) => r.ok)) widget.alPublicar?.call(destinos);
     } catch (e) {
       _resultado = '${friendlyError(e)}\nRevisa la Página antes de reintentar.';
     }
@@ -185,6 +189,12 @@ class _PublicarRedesState extends State<PublicarRedes> {
             ),
           ],
         ),
+        if (d == 'facebook' && widget.alCompartir != null)
+          OutlinedButton.icon(
+            onPressed: _publicando ? null : widget.alCompartir,
+            icon: const Icon(Icons.groups),
+            label: Text('Compartir en grupos (${p.compartidoEn.length})'),
+          ),
         if (d == 'instagram') const Text('Instagram no permite editar el texto: bájala y publícala de nuevo.'),
       ],
     );

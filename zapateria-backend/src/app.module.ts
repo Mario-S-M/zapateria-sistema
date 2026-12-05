@@ -28,6 +28,8 @@ import { ApartadoItem } from './entities/apartado-item.entity';
 import { Abono } from './entities/abono.entity';
 import { Publicacion } from './entities/publicacion.entity';
 import { UsoIa } from './entities/uso-ia.entity';
+import { Grupo } from './entities/grupo.entity';
+import { GruposModule } from './grupos/grupos.module';
 import { Usuario } from './entities/usuario.entity';
 import { Dispositivo } from './entities/dispositivo.entity';
 import { Movimiento } from './entities/movimiento.entity';
@@ -66,6 +68,7 @@ import { PublicacionModule } from './publicacion/publicacion.module';
         Abono,
         Publicacion,
         UsoIa,
+        Grupo,
         Usuario,
         Dispositivo,
         Movimiento,
@@ -93,6 +96,7 @@ import { PublicacionModule } from './publicacion/publicacion.module';
     ApartadoModule,
     AgenteModule,
     PublicacionModule,
+    GruposModule,
     MovimientosModule,
     AuthModule,
     EnviosModule,

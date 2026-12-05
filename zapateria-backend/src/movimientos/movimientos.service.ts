@@ -16,6 +16,7 @@ import { Color } from '../entities/color.entity';
 import { Marca } from '../entities/marca.entity';
 import { Inversionista } from '../entities/inversionista.entity';
 import { Publicacion } from '../entities/publicacion.entity';
+import { Grupo } from '../entities/grupo.entity';
 import { Inventario } from '../entities/inventario.entity';
 import { Dispositivo } from '../entities/dispositivo.entity';
 import { Cuenta } from '../entities/cuenta.entity';
@@ -37,6 +38,7 @@ const ENTIDADES: Record<
   marca: { entidad: Marca },
   inversionista: { entidad: Inversionista },
   publicación: { entidad: Publicacion },
+  grupo: { entidad: Grupo },
   dispositivo: { entidad: Dispositivo },
   cuenta: { entidad: Cuenta },
 };

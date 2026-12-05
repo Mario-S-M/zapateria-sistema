@@ -9,6 +9,7 @@ import 'package:zapateria_flutter/components/neo_style.dart';
 import 'package:zapateria_flutter/components/publicar_redes.dart';
 import 'package:zapateria_flutter/components/publicacion_badge.dart';
 import 'package:zapateria_flutter/components/zapato_image.dart';
+import 'package:zapateria_flutter/screens/compartir_grupos_screen.dart';
 import 'package:zapateria_flutter/services/api_client.dart';
 import 'package:zapateria_flutter/services/publicacion_service.dart';
 import 'package:zapateria_flutter/utils/error_utils.dart';
@@ -72,6 +73,21 @@ class _PublicacionScreenState extends State<PublicacionScreen> {
       _aviso(friendlyError(e));
     }
     if (mounted) setState(() => _ocupado = null);
+  }
+
+  Future<void> _compartirEnGrupos() async {
+    final p = _p;
+    if (p == null) return;
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => CompartirGruposScreen(publicacion: p)));
+    if (mounted) await _ejecutar('Cargando…', () => publicacionService.getOne(widget.id));
+  }
+
+  /// Lo publicado en Facebook sigue directo a los grupos; después, a «Publicados».
+  Future<void> _trasPublicar(List<String> redes) async {
+    if (redes.contains('facebook')) await _compartirEnGrupos();
+    if (mounted) {
+      _volverAPublicados('Publicado en ${redes.map((r) => r == 'facebook' ? 'Facebook' : 'Instagram').join(' e ')}');
+    }
   }
 
   /// Cierra el anuncio y deja la lista en «Publicados».
@@ -372,7 +388,8 @@ class _PublicacionScreenState extends State<PublicacionScreen> {
             guardar: _guardar,
             alRevisar: () =>
                 _ejecutar('Guardando…', () => _guardar(EstadoPublicacion.revisada), 'Marcado como revisado'),
-            alPublicar: _volverAPublicados,
+            alPublicar: _trasPublicar,
+            alCompartir: _compartirEnGrupos,
             alCambiar: (nueva) {
               if (mounted) setState(() => _p = nueva);
             },

@@ -81,6 +81,10 @@ export class Publicacion {
   @Column({ type: 'simple-json', nullable: true })
   redes: Redes | null;
 
+  /** Grupos de Facebook donde se compartió: id del grupo → fecha. */
+  @Column({ type: 'simple-json', nullable: true })
+  grupos: Record<string, string> | null;
+
   @CreateDateColumn()
   createdAt: Date;
 
