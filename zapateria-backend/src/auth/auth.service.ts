@@ -1,0 +1,148 @@
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Dispositivo } from '../entities/dispositivo.entity';
+import { Usuario } from '../entities/usuario.entity';
+import { LoginDto } from '../dto/auth.dto';
+import { hashToken, nuevoToken, verificarClave } from './cripto';
+import { Intentos } from './intentos';
+
+const DIA = 24 * 60 * 60 * 1000;
+export const VIGENCIA_MS = 90 * DIA;
+export const DUENO_MS = 10 * 60 * 1000;
+const REFRESCO_MS = 5 * 60 * 1000;
+
+@Injectable()
+export class AuthService {
+  constructor(
+    @InjectRepository(Usuario) private usuarios: Repository<Usuario>,
+    @InjectRepository(Dispositivo)
+    private dispositivos: Repository<Dispositivo>,
+    private readonly intentos: Intentos,
+  ) {}
+
+  /** Dispositivo del token, o null si no existe, se revocó o venció. Renueva la vigencia. */
+  async sesionDe(token: string): Promise<Dispositivo | null> {
+    const d = await this.dispositivos.findOne({
+      where: { tokenHash: hashToken(token), activo: true },
+    });
+    const ahora = new Date();
+    if (!d || d.expira <= ahora) return null;
+    if (ahora.getTime() - d.ultimoUso.getTime() > REFRESCO_MS) {
+      d.ultimoUso = ahora;
+      d.expira = new Date(ahora.getTime() + VIGENCIA_MS);
+      await this.dispositivos.update(d.id, {
+        ultimoUso: d.ultimoUso,
+        expira: d.expira,
+      });
+    }
+    return d;
+  }
+
+  async login(dto: LoginDto, ip: string) {
+    // Por dirección, más un tope global para quien cambie de dirección.
+    this.intentos.revisar(`login:${ip}`);
+    this.intentos.revisar('login:*', 50);
+    const usuario = await this.usuario();
+    const claveBien = await verificarClave(dto.contrasena, usuario.claveHash);
+    if (!claveBien || dto.usuario.trim().toLowerCase() !== usuario.usuario) {
+      this.intentos.fallo(`login:${ip}`);
+      this.intentos.fallo('login:*');
+      throw new UnauthorizedException('Usuario o contraseña incorrectos');
+    }
+    this.intentos.exito(`login:${ip}`);
+    return this.abrirSesion(
+      dto.dispositivo.trim(),
+      dto.plataforma ?? 'desconocida',
+    );
+  }
+
+  async abrirSesion(nombre: string, plataforma: string) {
+    const token = nuevoToken();
+    const ahora = new Date();
+    const d = await this.dispositivos.save(
+      this.dispositivos.create({
+        nombre,
+        plataforma,
+        tokenHash: hashToken(token),
+        ultimoUso: ahora,
+        expira: new Date(ahora.getTime() + VIGENCIA_MS),
+        duenoHasta: null,
+      }),
+    );
+    return { token, dispositivo: this.vista(d) };
+  }
+
+  /** Vuelve a pedir la contraseña antes de algo delicado (equipos sin huella). */
+  async confirmar(contrasena: string, d: Dispositivo) {
+    await this.exigir(contrasena, (u) => u.claveHash, `confirmar:${d.id}`);
+    return { ok: true };
+  }
+
+  async abrirDueno(claveDueno: string, d: Dispositivo) {
+    await this.exigir(claveDueno, (u) => u.claveDuenoHash, `dueno:${d.id}`);
+    const hasta = new Date(Date.now() + DUENO_MS);
+    await this.dispositivos.update(d.id, { duenoHasta: hasta });
+    return { hasta };
+  }
+
+  async cerrar(d: Dispositivo) {
+    await this.dispositivos.update(d.id, { activo: false, duenoHasta: null });
+    return { ok: true };
+  }
+
+  async listar() {
+    const lista = await this.dispositivos.find({
+      where: { activo: true },
+      order: { ultimoUso: 'DESC' },
+    });
+    return lista.map((d) => this.vista(d));
+  }
+
+  async revocar(id: string) {
+    const d = await this.dispositivos.findOne({ where: { id } });
+    if (!d) throw new NotFoundException('Dispositivo no encontrado');
+    await this.dispositivos.update(id, { activo: false, duenoHasta: null });
+    return { ok: true, nombre: d.nombre };
+  }
+
+  vista(d: Dispositivo) {
+    return {
+      id: d.id,
+      nombre: d.nombre,
+      plataforma: d.plataforma,
+      ultimoUso: d.ultimoUso,
+      expira: d.expira,
+    };
+  }
+
+  /** 403 (y no 401) para no cerrar la sesión por teclear mal. */
+  private async exigir(
+    clave: string,
+    campo: (u: Usuario) => string,
+    llave: string,
+  ) {
+    this.intentos.revisar(llave);
+    if (!(await verificarClave(clave, campo(await this.usuario())))) {
+      this.intentos.fallo(llave);
+      throw new ForbiddenException('Clave incorrecta');
+    }
+    this.intentos.exito(llave);
+  }
+
+  private async usuario(): Promise<Usuario> {
+    const [u] = await this.usuarios.find({ take: 1 });
+    if (!u) {
+      throw new ServiceUnavailableException(
+        'Todavía no se ha creado el usuario de la tienda (auth/crear-usuario)',
+      );
+    }
+    return u;
+  }
+}

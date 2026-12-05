@@ -13,6 +13,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
 import { AgenteService } from './agente.service';
+import { Publico } from '../auth/decoradores';
 import { McpSecretGuard } from './mcp-secret.guard';
 
 const SOLO_LECTURA = { readOnlyHint: true, openWorldHint: false };
@@ -23,6 +24,8 @@ const comoTexto = (data: unknown) => ({
 
 // Servidor MCP sin estado: cada POST crea su propio server + transport.
 // Todas las tools son de solo lectura (ver SPEC 01).
+// Sin sesión de la tienda: lo llama ElevenLabs y tiene su propio secreto.
+@Publico()
 @Controller('mcp')
 @UseGuards(McpSecretGuard)
 export class McpController {

@@ -1,3 +1,4 @@
+import 'package:zapateria_flutter/utils/confirmar_accion.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:zapateria_flutter/components/neo_style.dart';
@@ -136,6 +137,7 @@ class _CategoriasScreenState extends State<CategoriasScreen> {
     );
     if (confirm == true) {
       try {
+        if (!mounted || !await confirmarAccion(context, 'Eliminar categoría')) return;
         await categoriaService.delete(cat.id);
         if (mounted) _load();
       } catch (e) {

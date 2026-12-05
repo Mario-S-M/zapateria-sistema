@@ -1,3 +1,4 @@
+import 'package:zapateria_flutter/utils/confirmar_accion.dart';
 import 'dart:ui' show FontFeature;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -406,6 +407,7 @@ class _ZapatosScreenState extends State<ZapatosScreen> {
     );
     if (confirm == true && mounted) {
       try {
+        if (!mounted || !await confirmarAccion(context, 'Eliminar zapato')) return;
         await zapatoService.delete(zapato.id);
         if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Zapato eliminado')));
         _loadZapatos();

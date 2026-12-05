@@ -13,6 +13,8 @@ import 'package:zapateria_flutter/screens/inversionistas_screen.dart';
 import 'package:zapateria_flutter/screens/categorias_screen.dart';
 import 'package:zapateria_flutter/screens/apartados_screen.dart';
 import 'package:zapateria_flutter/screens/asesor_screen.dart';
+import 'package:zapateria_flutter/screens/seguridad_screen.dart';
+import 'package:zapateria_flutter/components/protegido.dart';
 import 'package:zapateria_flutter/screens/publicaciones_screen.dart';
 import 'package:zapateria_flutter/services/update_service.dart';
 
@@ -52,8 +54,9 @@ class _MainShellState extends State<MainShell> {
     if (mounted && _currentIndex != 0) setState(() => _currentIndex = 0);
   }
 
+  static const _cierreIndex = 4;
   static const _marketplaceIndex = 8;
-  static const _asesorIndex = 9;
+  static const _asesorIndex = 10;
 
   // Las pantallas fijas; Marketplace y Asesor se agregan en [_pagesActuales] porque necesitan
   // saber si están visibles.
@@ -62,7 +65,7 @@ class _MainShellState extends State<MainShell> {
     const VentasScreen(),
     const CartScreen(),
     const ScannerScreen(),
-    const CierreCajaScreen(),
+    const SizedBox.shrink(), // Cierre: protegido, ver [_pagesActuales]
     const InversionistasScreen(),
     const CategoriasScreen(),
     const ApartadosScreen(),
@@ -78,6 +81,7 @@ class _MainShellState extends State<MainShell> {
     Icons.category,
     Icons.bookmark_added,
     Icons.storefront,
+    Icons.security,
     Icons.support_agent,
   ];
 
@@ -91,12 +95,22 @@ class _MainShellState extends State<MainShell> {
     'Categorías',
     'Apartados',
     'Marketplace',
+    'Seguridad',
     'Asesor',
   ];
 
   List<Widget> get _pagesActuales => [
-        ..._pages,
+        for (var i = 0; i < _pages.length; i++)
+          if (i == _cierreIndex)
+            Protegido(
+              activo: _currentIndex == _cierreIndex,
+              titulo: 'Cierre de caja',
+              construir: () => const CierreCajaScreen(),
+            )
+          else
+            _pages[i],
         PublicacionesScreen(activo: _currentIndex == _marketplaceIndex),
+        const SeguridadScreen(),
         AsesorScreen(activo: _currentIndex == _asesorIndex),
       ];
 

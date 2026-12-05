@@ -67,6 +67,10 @@ Standard NestJS feature-module layout. Each domain has its own folder with `modu
 
 **Env vars** (see `.env.example`): `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`.
 
+### Sesión e historial
+
+`auth/`: un usuario de la tienda, un token por dispositivo; `AuthGuard` es global (rutas abiertas con `@Publico()`, área del dueño con `@SoloDueno()`). `movimientos/`: un interceptor global registra todo POST/PUT/DELETE; al agregar un recurso nuevo, añadirlo en `describir.ts` y en `ENTIDADES` de `movimientos.service.ts`. El usuario se crea con `node dist/auth/crear-usuario.js`.
+
 ### Flutter
 
 **State management**: Provider. Two providers registered at root:

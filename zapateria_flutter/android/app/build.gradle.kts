@@ -64,3 +64,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Temas AppCompat que exige el diálogo de huella.
+    implementation("androidx.appcompat:appcompat:1.7.0")
+}

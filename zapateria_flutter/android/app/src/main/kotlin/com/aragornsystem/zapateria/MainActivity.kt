@@ -1,5 +1,6 @@
 package com.aragornsystem.zapateria
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity()
+// local_auth (huella) necesita una FragmentActivity.
+class MainActivity : FlutterFragmentActivity()

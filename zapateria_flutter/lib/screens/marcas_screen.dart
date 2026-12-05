@@ -1,3 +1,4 @@
+import 'package:zapateria_flutter/utils/confirmar_accion.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:zapateria_flutter/components/neo_style.dart';
@@ -59,6 +60,7 @@ class _MarcasScreenState extends State<MarcasScreen> {
     );
     if (confirm == true) {
       try {
+        if (!mounted || !await confirmarAccion(context, 'Eliminar marca')) return;
         await marcaService.delete(marca.id);
         if (mounted) _load();
       } catch (e) {

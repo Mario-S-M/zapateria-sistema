@@ -1,3 +1,4 @@
+import 'package:zapateria_flutter/utils/confirmar_accion.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:zapateria_flutter/components/neo_style.dart';
@@ -166,6 +167,20 @@ class _ZapatoFormComponentState extends State<ZapatoFormComponent> {
       // y las tallas del zapato se amplían para cubrir todos los rangos.
       final base = rangoBase(rangos);
       final tallas = tallasQueCubren(_mxInicio, _mxFin, rangos);
+
+      final anterior = widget.zapato;
+      if (anterior != null &&
+          _cambianPrecios(
+            anterior,
+            base?.precioCompra ?? double.tryParse(_precioCompraController.text.trim()),
+            base?.precioPublico ?? double.tryParse(_precioPublicoController.text.trim()),
+            rangos,
+          )) {
+        if (!mounted || !await confirmarAccion(context, 'Cambiar precios')) {
+          if (mounted) setState(() => _loading = false);
+          return;
+        }
+      }
 
       if (widget.zapato != null) {
         await zapatoService.update(
@@ -387,6 +402,17 @@ class _ZapatoFormComponentState extends State<ZapatoFormComponent> {
         ],
       ],
     );
+  }
+
+  bool _cambianPrecios(ZapatoModel antes, double? compra, double? publico, List<PrecioRangoDto> rangos) {
+    if ((compra != null && compra != antes.precioCompra) || (publico != null && publico != antes.precioPublico)) {
+      return true;
+    }
+    String firma(double i, double f, double c, double p) => '$i|$f|$c|$p';
+    final viejos = {for (final r in antes.precioRangos) firma(r.medidaInicio, r.medidaFin, r.precioCompra, r.precioPublico)};
+    final nuevos = {for (final r in rangos) firma(r.medidaInicio, r.medidaFin, r.precioCompra, r.precioPublico)};
+    // Sin rangos en el formulario el servidor conserva los que había.
+    return nuevos.isNotEmpty && (viejos.length != nuevos.length || !viejos.containsAll(nuevos));
   }
 
   @override
@@ -1025,6 +1051,7 @@ class _ZapatoFormComponentState extends State<ZapatoFormComponent> {
                                       );
                                       if (ok == true && mounted) {
                                         try {
+                                          if (!await confirmarAccion(context, 'Eliminar color')) return;
                                           await colorService.delete(c.id);
                                           setState(() {
                                             _colores.removeWhere((x) => x.id == c.id);

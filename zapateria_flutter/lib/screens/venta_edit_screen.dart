@@ -1,3 +1,4 @@
+import 'package:zapateria_flutter/utils/confirmar_accion.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:zapateria_flutter/components/neo_style.dart';
@@ -84,6 +85,8 @@ class _VentaEditScreenState extends State<VentaEditScreen> {
         return;
       }
     }
+
+    if (!await confirmarAccion(context, 'Editar venta') || !mounted) return;
 
     setState(() => _saving = true);
     try {

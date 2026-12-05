@@ -131,6 +131,14 @@ async function getAll(path) {
   return res.json();
 }
 
+// Con el inicio de sesión activo: acceso de conector creado en Seguridad → Área del dueño.
+const TOKEN = process.env.ZAPATERIA_API_TOKEN;
+if (TOKEN) {
+  const original = globalThis.fetch;
+  globalThis.fetch = (url, opciones = {}) =>
+    original(url, { ...opciones, headers: { ...opciones.headers, Authorization: `Bearer ${TOKEN}` } });
+}
+
 function log(emoji, msg) { console.log(`${emoji}  ${msg}`); }
 
 // ──────────────────────────────────────────────

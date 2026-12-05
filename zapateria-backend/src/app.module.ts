@@ -28,6 +28,11 @@ import { ApartadoItem } from './entities/apartado-item.entity';
 import { Abono } from './entities/abono.entity';
 import { Publicacion } from './entities/publicacion.entity';
 import { UsoIa } from './entities/uso-ia.entity';
+import { Usuario } from './entities/usuario.entity';
+import { Dispositivo } from './entities/dispositivo.entity';
+import { Movimiento } from './entities/movimiento.entity';
+import { AuthModule } from './auth/auth.module';
+import { MovimientosModule } from './movimientos/movimientos.module';
 import { PublicacionModule } from './publicacion/publicacion.module';
 
 @Module({
@@ -58,6 +63,9 @@ import { PublicacionModule } from './publicacion/publicacion.module';
         Abono,
         Publicacion,
         UsoIa,
+        Usuario,
+        Dispositivo,
+        Movimiento,
       ],
       synchronize: true,
       retryAttempts: 3,
@@ -80,6 +88,8 @@ import { PublicacionModule } from './publicacion/publicacion.module';
     ApartadoModule,
     AgenteModule,
     PublicacionModule,
+    MovimientosModule,
+    AuthModule,
   ],
   controllers: [AppController],
   providers: [AppService],

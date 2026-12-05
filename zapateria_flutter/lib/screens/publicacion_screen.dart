@@ -1,3 +1,4 @@
+import 'package:zapateria_flutter/utils/confirmar_accion.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -385,7 +386,12 @@ class _PublicacionScreenState extends State<PublicacionScreen> {
                 ),
               if (p.estado == EstadoPublicacion.revisada || p.estado == EstadoPublicacion.pausada)
                 ElevatedButton.icon(
-                  onPressed: libre ? () => _ejecutar('Guardando…', () => _guardar(EstadoPublicacion.publicada), 'Marcado como publicado') : null,
+                  onPressed: libre
+                      ? () async {
+                          if (!await confirmarAccion(context, 'Marcar como publicado') || !mounted) return;
+                          await _ejecutar('Guardando…', () => _guardar(EstadoPublicacion.publicada), 'Marcado como publicado');
+                        }
+                      : null,
                   icon: const Icon(Icons.storefront),
                   label: const Text('Marcar publicado'),
                 ),

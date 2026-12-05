@@ -4,6 +4,8 @@
 <dict>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Se necesita el micrófono para hablar con el asesor de ventas</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Para entrar a la tienda y confirmar acciones delicadas.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Se necesita acceso a la cámara para escanear códigos de barras</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
