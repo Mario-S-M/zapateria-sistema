@@ -38,9 +38,9 @@ tipo de calzado, silueta, altura, forma de la punta, tipo de tacón o suela, cie
 textura y acabado aparentes, costuras, adornos, combinación de colores y con qué ropa u ocasión combina.
 
 Devuelve solo un objeto JSON con estas claves:
-- "titulo": máximo 80 caracteres, atractivo y buscable.
-- "descripcion": 2 párrafos (de 70 a 120 palabras en total): primero el diseño que se ve, después para quién y con qué usarlo.
-- "caracteristicas": de 5 a 8 frases cortas, cada una con un detalle visible distinto.
+- "titulo": máximo 60 caracteres, claro y buscable.
+- "descripcion": un solo párrafo de 25 a 40 palabras: cómo se ve y para qué sirve. Sin relleno.
+- "caracteristicas": exactamente 4 detalles visibles, cada uno de máximo 6 palabras.
 - "fotoMuestraCalzado": true o false.
 - "porVerificar": datos que una persona debe confirmar (material real, altura del tacón, etc.).
 
@@ -51,6 +51,7 @@ Reglas:
 - Si las fotos no muestran el calzado o no hay fotos, pon "fotoMuestraCalzado": false y no describas detalles visuales.
 - Habla solo del calzado: no menciones manos, personas, muebles, el fondo ni el lugar de la foto.
 - "porVerificar" siempre incluye el material real si no viene en los datos.
+- Si "publico" es "infantil", dilo en el título (para niño o niña según se vea, o infantil).
 - Texto plano, sin markdown ni hashtags.`;
 
 function tipoImagen(base64: string): string {
@@ -232,7 +233,7 @@ export class RedactorService {
         Array.isArray(v)
           ? v.filter((x): x is string => typeof x === 'string' && !!x.trim())
           : [];
-      const caracteristicas = textos(j.caracteristicas);
+      const caracteristicas = textos(j.caracteristicas).slice(0, 4);
       const porVerificar = textos(j.porVerificar);
       if (j.fotoMuestraCalzado === false) {
         porVerificar.unshift(

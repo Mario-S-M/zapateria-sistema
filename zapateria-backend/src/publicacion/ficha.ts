@@ -92,22 +92,32 @@ export function armarFicha(
   };
 }
 
+/** "13 a 19, 21": junta tallas seguidas (saltos de hasta un número) en un rango. */
+export function resumirTallas(tallas: number[]): string {
+  const tramos: number[][] = [];
+  for (const t of [...tallas].sort((a, b) => a - b)) {
+    const tramo = tramos[tramos.length - 1];
+    if (tramo && t - tramo[tramo.length - 1] <= 1) tramo.push(t);
+    else tramos.push([t]);
+  }
+  return tramos
+    .map((x) => (x.length === 1 ? `${x[0]}` : `${x[0]} a ${x[x.length - 1]}`))
+    .join(', ');
+}
+
+/** Cierre corto del anuncio. El detalle por color se confirma por mensaje. */
 export function textoFicha(ficha: Ficha): string {
+  if (!ficha.tallas.length) return '';
   const lineas: string[] = [];
-  const conColor = ficha.porColor.filter((c) => c.color);
-  if (conColor.length) {
-    lineas.push('Colores y tallas disponibles (MX):');
-    for (const c of conColor) {
-      lineas.push(`• ${c.color}: ${c.tallas.map((t) => t.talla).join(', ')}`);
-    }
-  } else if (ficha.tallas.length) {
-    lineas.push(`Tallas disponibles (MX): ${ficha.tallas.join(', ')}`);
+  if (ficha.colores.length) {
+    lineas.push(`🎨 Colores: ${ficha.colores.join(', ')}`);
   }
+  lineas.push(`📏 Tallas (MX): ${resumirTallas(ficha.tallas)}`);
   if (ficha.precios.length > 1) {
-    lineas.push('Precio según talla:');
     for (const p of ficha.precios) {
-      lineas.push(`• ${p.tallas.join(', ')}: $${p.precio}`);
+      lineas.push(`💲 ${resumirTallas(p.tallas)}: $${p.precio}`);
     }
   }
+  lineas.push('📩 Escríbenos tu talla y color para confirmar disponibilidad.');
   return lineas.join('\n');
 }

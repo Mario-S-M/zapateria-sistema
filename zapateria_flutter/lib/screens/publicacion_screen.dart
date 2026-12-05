@@ -30,6 +30,7 @@ class _PublicacionScreenState extends State<PublicacionScreen> {
   PublicacionDetalle? _p;
   String? _ocupado;
   int _foto = 0;
+  String? _color;
 
   @override
   void initState() {
@@ -219,70 +220,96 @@ class _PublicacionScreenState extends State<PublicacionScreen> {
     );
   }
 
+  /// Un color a la vez, con sus tallas agrupadas por precio.
   Widget _existencias(PublicacionDetalle p) {
     final theme = Theme.of(context);
     final t = NeoTheme.of(context);
-    return _seccion('Colores y tallas · ${p.stock} pares', [
-      if (p.colores.isEmpty) const Text('Sin colores ni existencias registradas'),
-      for (final c in p.colores)
+    if (p.colores.isEmpty) {
+      return _seccion('Existencias', const [Text('Sin colores ni existencias registradas')]);
+    }
+    final actual = p.colores.firstWhere(
+      (c) => c.color.nombre == _color,
+      orElse: () => p.colores.firstWhere((c) => c.pares > 0, orElse: () => p.colores.first),
+    );
+    final cantidades = {for (final x in actual.tallas) x.talla: x.cantidad};
+    final grupos = [
+      for (final g in p.precios)
+        (precio: g.precio, tallas: g.tallas.where(cantidades.containsKey).toList()),
+    ].where((g) => g.tallas.isNotEmpty);
+
+    return _seccion('Existencias · ${p.stock} pares', [
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final c in p.colores)
+            ChoiceChip(
+              selected: c == actual,
+              showCheckmark: false,
+              selectedColor: t.accentSoft,
+              side: BorderSide(color: c == actual ? t.accent : t.border, width: c == actual ? 1.5 : 1),
+              avatar: ColorCircle(color: c.color, size: 18),
+              label: Text('${c.color.nombre} · ${c.pares}'),
+              onSelected: (_) => setState(() => _color = c.color.nombre),
+            ),
+        ],
+      ),
+      const SizedBox(height: 8),
+      if (actual.pares == 0)
         Padding(
-          padding: const EdgeInsets.only(bottom: 14),
-          child: Column(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text('Color agotado', style: TextStyle(color: theme.colorScheme.error)),
+        ),
+      for (final g in grupos)
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  ColorCircle(color: c.color, size: 24),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(c.color.nombre, style: theme.textTheme.titleSmall)),
-                  Text(
-                    c.pares == 0 ? 'Agotado' : '${c.pares} pares',
-                    style: theme.textTheme.bodySmall?.copyWith(color: c.pares == 0 ? theme.colorScheme.error : t.muted),
-                  ),
-                ],
+              SizedBox(
+                width: 58,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 5),
+                  child: Text(formatPesoCorto(g.precio), style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                ),
               ),
-              if (c.tallas.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Wrap(
+              Expanded(
+                child: Wrap(
                   spacing: 6,
                   runSpacing: 6,
-                  children: [
-                    for (final x in c.tallas)
-                      Container(
-                        width: 52,
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        decoration: BoxDecoration(
-                          color: t.accentSoft,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: t.border),
-                        ),
-                        child: Column(
-                          children: [
-                            Text(_talla(x.talla), style: TextStyle(fontWeight: FontWeight.w700, color: t.ink)),
-                            Text('${x.cantidad} pz', style: TextStyle(fontSize: 10, color: t.muted)),
-                          ],
-                        ),
-                      ),
-                  ],
+                  children: [for (final talla in g.tallas) _pastilla(talla, cantidades[talla]!)],
                 ),
-              ],
+              ),
             ],
           ),
         ),
-      if (p.precios.length > 1) ...[
-        const Divider(),
-        for (final x in p.precios)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Row(
-              children: [
-                Expanded(child: Text('Tallas ${x.tallas.map(_talla).join(', ')}')),
-                Text(formatPesoCorto(x.precio), style: const TextStyle(fontWeight: FontWeight.w700)),
-              ],
-            ),
-          ),
-      ],
+      if (actual.tallas.any((x) => x.cantidad > 1))
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Text('×2 indica que hay dos pares de esa talla', style: theme.textTheme.bodySmall?.copyWith(color: t.muted)),
+        ),
     ]);
+  }
+
+  Widget _pastilla(double talla, int cantidad) {
+    final t = NeoTheme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: t.border),
+      ),
+      child: Text.rich(
+        TextSpan(
+          text: _talla(talla),
+          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: t.ink),
+          children: [
+            if (cantidad > 1)
+              TextSpan(text: '  ×$cantidad', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: t.accent)),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _anuncio(PublicacionDetalle p) {

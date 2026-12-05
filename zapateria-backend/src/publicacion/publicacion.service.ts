@@ -138,6 +138,11 @@ export class PublicacionService {
       horma: zapato.horma,
       colores: ficha.colores,
       tallas: ficha.tallas,
+      // En México el calzado hasta la talla 21.5 es infantil.
+      publico:
+        ficha.tallas.length && Math.max(...ficha.tallas) < 22
+          ? 'infantil'
+          : null,
     };
     const texto = await this.redactor
       .redactar(datos, fotos)
