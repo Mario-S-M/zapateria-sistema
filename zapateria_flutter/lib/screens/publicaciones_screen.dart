@@ -4,6 +4,7 @@ import 'package:zapateria_flutter/components/cuota_ia_card.dart';
 import 'package:zapateria_flutter/components/neo_style.dart';
 import 'package:zapateria_flutter/components/publicacion_badge.dart';
 import 'package:zapateria_flutter/components/zapato_image.dart';
+import 'package:zapateria_flutter/screens/programacion_screen.dart';
 import 'package:zapateria_flutter/screens/publicacion_screen.dart';
 import 'package:zapateria_flutter/services/publicacion_service.dart';
 import 'package:zapateria_flutter/utils/error_utils.dart';
@@ -89,6 +90,14 @@ class _PublicacionesScreenState extends State<PublicacionesScreen> with SingleTi
       appBar: AppBar(
         title: const Text('Marketplace'),
         actions: [
+          IconButton(
+            tooltip: 'Publicación programada',
+            icon: const Icon(Icons.schedule_send),
+            onPressed: () async {
+              await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProgramacionScreen()));
+              if (mounted) _load();
+            },
+          ),
           IconButton(tooltip: 'Actualizar', icon: const Icon(Icons.refresh), onPressed: _load),
         ],
         bottom: TabBar(

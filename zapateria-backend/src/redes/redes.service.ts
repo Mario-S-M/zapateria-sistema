@@ -68,10 +68,16 @@ export class RedesService {
     @InjectRepository(Inventario) private inventario: Repository<Inventario>,
   ) {}
 
-  async publicar(id: string, destinos: Destino[], repetir = false) {
+  async publicar(
+    id: string,
+    destinos: Destino[],
+    repetir = false,
+    { programada = false } = {},
+  ) {
     const p = await this.publicaciones.findOne({ where: { id } });
     if (!p) throw new NotFoundException('Publicación no encontrada');
-    if (p.estado === EstadoPublicacion.BORRADOR) {
+    // La publicación programada decide aparte qué borradores pueden salir.
+    if (p.estado === EstadoPublicacion.BORRADOR && !programada) {
       throw new BadRequestException(
         'Primero revisa el anuncio y marca "Ya lo revisé"',
       );
