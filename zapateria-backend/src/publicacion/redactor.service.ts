@@ -9,10 +9,11 @@ import { chatLocal, direccionViva, respaldoLocal } from './ollama-local';
 
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const OPENROUTER_KEY_URL = 'https://openrouter.ai/api/v1/key';
-// Gratuitos y con visión; si el primero está saturado, OpenRouter usa el siguiente.
+// Gratuitos y con visión; si uno está saturado, OpenRouter usa el siguiente (admite 3).
 const OPENROUTER_MODELOS = [
   'google/gemma-4-31b-it:free',
-  'google/gemma-4-26b-a4b-it:free',
+  'nvidia/nemotron-3.5-super-vl:free',
+  'particle-ai/particle-1:free',
 ];
 const TIMEOUT_MS = 180000;
 
@@ -48,6 +49,8 @@ Reglas:
 - No menciones precios, tallas ni existencias: el sistema los agrega después.
 - Los colores disponibles son los de los datos; la foto puede mostrar solo uno.
 - Si las fotos no muestran el calzado o no hay fotos, pon "fotoMuestraCalzado": false y no describas detalles visuales.
+- Habla solo del calzado: no menciones manos, personas, muebles, el fondo ni el lugar de la foto.
+- "porVerificar" siempre incluye el material real si no viene en los datos.
 - Texto plano, sin markdown ni hashtags.`;
 
 function tipoImagen(base64: string): string {
@@ -178,7 +181,7 @@ export class RedactorService {
       this.logger.error(`OpenRouter respondió ${res.status}`);
       const mensaje =
         res.status === 429
-          ? 'Se agotó el límite gratuito de OpenRouter. Se renueva a las 00:00 UTC (6 p. m. del centro de México).'
+          ? 'OpenRouter está saturado o se agotó la cuota gratuita (se renueva a las 6 p. m. del centro de México).'
           : `OpenRouter respondió con error (${res.status}). Revisa la API key y el modelo.`;
       throw res.status === 429 || res.status === 402 || res.status >= 500
         ? new SinServicio(mensaje)
