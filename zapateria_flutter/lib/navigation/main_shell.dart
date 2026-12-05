@@ -15,6 +15,7 @@ import 'package:zapateria_flutter/screens/apartados_screen.dart';
 import 'package:zapateria_flutter/screens/asesor_screen.dart';
 import 'package:zapateria_flutter/screens/seguridad_screen.dart';
 import 'package:zapateria_flutter/components/protegido.dart';
+import 'package:zapateria_flutter/utils/cerrar_sesion.dart';
 import 'package:zapateria_flutter/screens/publicaciones_screen.dart';
 import 'package:zapateria_flutter/services/update_service.dart';
 
@@ -129,27 +130,45 @@ class _MainShellState extends State<MainShell> {
                 color: t.paper,
                 border: Border(right: BorderSide(color: t.border, width: 1)),
               ),
-              child: NavigationRail(
-                selectedIndex: _currentIndex,
-                onDestinationSelected: (i) => setState(() => _currentIndex = i),
-                extended: true,
-                minExtendedWidth: 200,
-                backgroundColor: Colors.transparent,
-                indicatorColor: t.accentSoft,
-                indicatorShape: indicatorShape,
-                selectedIconTheme: IconThemeData(color: t.accent),
-                unselectedIconTheme: IconThemeData(color: t.muted),
-                selectedLabelTextStyle: TextStyle(
-                  color: t.accent,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 14,
-                ),
-                unselectedLabelTextStyle: TextStyle(color: t.muted, fontSize: 14),
-                destinations: List.generate(
-                  _icons.length,
-                  (i) => NavigationRailDestination(
-                    icon: Icon(_icons[i]),
-                    label: Text(_labels[i]),
+              child: LayoutBuilder(
+                builder: (_, c) => SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: c.maxHeight),
+                    child: IntrinsicHeight(
+                      child: NavigationRail(
+                        selectedIndex: _currentIndex,
+                        onDestinationSelected: (i) => setState(() => _currentIndex = i),
+                        extended: true,
+                        minExtendedWidth: 200,
+                        backgroundColor: Colors.transparent,
+                        indicatorColor: t.accentSoft,
+                        indicatorShape: indicatorShape,
+                        selectedIconTheme: IconThemeData(color: t.accent),
+                        unselectedIconTheme: IconThemeData(color: t.muted),
+                        selectedLabelTextStyle: TextStyle(
+                          color: t.accent,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 14,
+                        ),
+                        unselectedLabelTextStyle: TextStyle(color: t.muted, fontSize: 14),
+                        trailing: Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: TextButton.icon(
+                            style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+                            onPressed: () => pedirCerrarSesion(context),
+                            icon: const Icon(Icons.logout),
+                            label: const Text('Cerrar sesión'),
+                          ),
+                        ),
+                        destinations: List.generate(
+                          _icons.length,
+                          (i) => NavigationRailDestination(
+                            icon: Icon(_icons[i]),
+                            label: Text(_labels[i]),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -175,6 +194,7 @@ class _MainShellState extends State<MainShell> {
         child: SafeArea(
           top: false,
           child: IslandNavBar(
+            acciones: [IslandAccion(Icons.logout, 'Cerrar sesión', () => pedirCerrarSesion(context))],
             destinos: [
               for (var i = 0; i < _icons.length; i++) IslandDestino(_icons[i], _labels[i]),
             ],

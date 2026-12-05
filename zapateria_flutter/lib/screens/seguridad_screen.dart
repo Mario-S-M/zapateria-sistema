@@ -39,7 +39,6 @@ class SeguridadScreen extends StatelessWidget {
                   leading: const Icon(Icons.devices),
                   title: Text(auth.dispositivo?.nombre ?? 'Este dispositivo'),
                   subtitle: const Text('Sesión abierta'),
-                  trailing: TextButton(onPressed: auth.cerrarSesion, child: const Text('Cerrar sesión')),
                 ),
               ),
               const _BiometriaWebTarjeta(),

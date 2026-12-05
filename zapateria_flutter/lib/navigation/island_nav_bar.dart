@@ -8,6 +8,14 @@ class IslandDestino {
   const IslandDestino(this.icon, this.label);
 }
 
+/// Opción del menú "Más" que no es una pantalla (p. ej. cerrar sesión).
+class IslandAccion {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  const IslandAccion(this.icon, this.label, this.onTap);
+}
+
 /// Barra de navegación inferior para celular, estilo "isla": una cápsula flotante con solo
 /// iconos. El destino activo se expande en una píldora azul con su nombre; al cambiar, la
 /// píldora se encoge y la nueva se expande (forma y color animados).
@@ -18,6 +26,7 @@ class IslandNavBar extends StatelessWidget {
   final int indice;
   final ValueChanged<int> onSelect;
   final int principales;
+  final List<IslandAccion> acciones;
 
   const IslandNavBar({
     super.key,
@@ -25,6 +34,7 @@ class IslandNavBar extends StatelessWidget {
     required this.indice,
     required this.onSelect,
     this.principales = 5,
+    this.acciones = const [],
   });
 
   static const double _alto = 60;
@@ -33,7 +43,7 @@ class IslandNavBar extends StatelessWidget {
   static const double _anchoSeleccionado = 124;
   static const Duration _duracion = Duration(milliseconds: 320);
 
-  bool get _hayMas => destinos.length > principales;
+  bool get _hayMas => destinos.length > principales || acciones.isNotEmpty;
   int get _slots => _hayMas ? principales + 1 : destinos.length;
   // Ranura activa: el propio destino, o "Más" si el activo está entre los que no caben.
   int get _slotActivo => indice < principales || !_hayMas ? indice : principales;
@@ -49,30 +59,45 @@ class IslandNavBar extends StatelessWidget {
     final t = NeoTheme.of(context);
     final elegido = await showModalBottomSheet<int>(
       context: context,
+      isScrollControlled: true,
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 8),
-            for (var i = principales; i < destinos.length; i++)
-              ListTile(
-                leading: Icon(destinos[i].icon, color: i == indice ? t.accent : t.muted),
-                title: Text(
-                  destinos[i].label,
-                  style: TextStyle(
-                    fontWeight: i == indice ? FontWeight.w700 : FontWeight.w500,
-                    color: i == indice ? t.accent : t.ink,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 8),
+              for (var i = principales; i < destinos.length; i++)
+                ListTile(
+                  leading: Icon(destinos[i].icon, color: i == indice ? t.accent : t.muted),
+                  title: Text(
+                    destinos[i].label,
+                    style: TextStyle(
+                      fontWeight: i == indice ? FontWeight.w700 : FontWeight.w500,
+                      color: i == indice ? t.accent : t.ink,
+                    ),
                   ),
+                  trailing: i == indice ? Icon(Icons.check, color: t.accent) : null,
+                  onTap: () => Navigator.pop(ctx, i),
                 ),
-                trailing: i == indice ? Icon(Icons.check, color: t.accent) : null,
-                onTap: () => Navigator.pop(ctx, i),
-              ),
-            const SizedBox(height: 8),
-          ],
+              if (acciones.isNotEmpty) const Divider(),
+              // Las acciones se devuelven como índices negativos.
+              for (var i = 0; i < acciones.length; i++)
+                ListTile(
+                  leading: Icon(acciones[i].icon, color: Theme.of(ctx).colorScheme.error),
+                  title: Text(
+                    acciones[i].label,
+                    style: TextStyle(fontWeight: FontWeight.w600, color: Theme.of(ctx).colorScheme.error),
+                  ),
+                  onTap: () => Navigator.pop(ctx, -1 - i),
+                ),
+              const SizedBox(height: 8),
+            ],
+          ),
         ),
       ),
     );
-    if (elegido != null) _seleccionar(elegido);
+    if (elegido == null) return;
+    elegido < 0 ? acciones[-1 - elegido].onTap() : _seleccionar(elegido);
   }
 
   @override
@@ -94,9 +119,8 @@ class IslandNavBar extends StatelessWidget {
         child: LayoutBuilder(builder: (context, c) {
           final interior = c.maxWidth;
           final resto = _slots - 1;
-          final seleccionado = resto <= 0
-              ? interior
-              : (interior - resto * 44).clamp(_item, _anchoSeleccionado).toDouble();
+          final seleccionado =
+              resto <= 0 ? interior : (interior - resto * 44).clamp(_item, _anchoSeleccionado).toDouble();
           final normal = resto <= 0 ? 0.0 : (interior - seleccionado) / resto;
 
           return Row(
@@ -105,9 +129,7 @@ class IslandNavBar extends StatelessWidget {
               final activo = slot == slotActivo;
               // Con "Más" activo, la ranura muestra el icono y nombre del destino elegido.
               final dest = esMas
-                  ? (indice >= principales
-                      ? destinos[indice]
-                      : const IslandDestino(Icons.apps_rounded, 'Más'))
+                  ? (indice >= principales ? destinos[indice] : const IslandDestino(Icons.apps_rounded, 'Más'))
                   : destinos[slot];
 
               return _Ranura(
