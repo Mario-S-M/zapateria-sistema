@@ -12,5 +12,5 @@ Future<bool> confirmarAccion(BuildContext context, String motivo) async {
     if (!kIsWeb) return false;
   }
   if (!context.mounted) return false;
-  return pedirClave(context, titulo: motivo, etiqueta: 'Contraseña de la tienda', validar: authService.confirmar);
+  return pedirClave(context, titulo: motivo, etiqueta: 'Tu contraseña', validar: authService.confirmar);
 }

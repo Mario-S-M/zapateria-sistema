@@ -67,15 +67,10 @@ class _PublicacionesScreenState extends State<PublicacionesScreen> {
   @override
   Widget build(BuildContext context) {
     final q = _busqueda.trim().toLowerCase();
-    final filtrados = _lista
-        .where((z) => q.isEmpty || '${z.nombre} ${z.modelo} ${z.marca ?? ''}'.toLowerCase().contains(q))
-        .toList();
-    final publicados = filtrados
-        .where((z) => z.estado == EstadoPublicacion.publicada || z.estado == EstadoPublicacion.pausada)
-        .toList();
-    final borradores = filtrados
-        .where((z) => z.estado == EstadoPublicacion.borrador || z.estado == EstadoPublicacion.revisada)
-        .toList();
+    final filtrados =
+        _lista.where((z) => q.isEmpty || '${z.nombre} ${z.modelo} ${z.marca ?? ''}'.toLowerCase().contains(q)).toList();
+    final publicados = filtrados.where((z) => z.publicado).toList();
+    final borradores = filtrados.where((z) => z.estado != null && !z.publicado).toList();
     final pendientes = filtrados.where((z) => z.estado == null).toList();
 
     return DefaultTabController(
@@ -166,7 +161,8 @@ class _Lista extends StatelessWidget {
             leading: SizedBox(
               width: 56,
               height: 56,
-              child: ZapatoImage(imageUrl: z.fotos.isEmpty ? null : z.fotos.first, height: 56, width: 56, borderRadius: 8),
+              child:
+                  ZapatoImage(imageUrl: z.fotos.isEmpty ? null : z.fotos.first, height: 56, width: 56, borderRadius: 8),
             ),
             title: Text(z.nombre, style: theme.textTheme.titleMedium),
             subtitle: Column(
@@ -175,10 +171,17 @@ class _Lista extends StatelessWidget {
                 Text('${z.modelo} · ${formatPesoCorto(z.precio)} · ${z.stock} pares'),
                 if (z.estado != null) ...[
                   const SizedBox(height: 4),
-                  PublicacionChip(estado: z.estado!),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final red in z.redes) EtiquetaRed(red),
+                      // "Revisado" ya no dice nada de lo que está en redes.
+                      if (z.redes.isEmpty || z.estado == EstadoPublicacion.publicada)
+                        PublicacionChip(estado: z.estado!),
+                    ],
+                  ),
                 ],
-                for (final a in z.alertas)
-                  Text(a, style: TextStyle(color: theme.colorScheme.error, fontSize: 12)),
+                for (final a in z.alertas) Text(a, style: TextStyle(color: theme.colorScheme.error, fontSize: 12)),
               ],
             ),
             trailing: z.estado == null

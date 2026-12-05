@@ -364,6 +364,8 @@ class _PublicacionScreenState extends State<PublicacionScreen> {
           PublicarRedes(
             publicacion: p,
             guardar: _guardar,
+            alRevisar: () =>
+                _ejecutar('Guardando…', () => _guardar(EstadoPublicacion.revisada), 'Marcado como revisado'),
             alCambiar: (nueva) {
               if (mounted) setState(() => _p = nueva);
             },

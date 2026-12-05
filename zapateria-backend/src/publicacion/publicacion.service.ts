@@ -245,7 +245,8 @@ export class PublicacionService {
     if (!publicacion) return [];
     const alertas: string[] = [];
     if (
-      publicacion.estado === EstadoPublicacion.PUBLICADA &&
+      (publicacion.estado === EstadoPublicacion.PUBLICADA ||
+        Object.keys(publicacion.redes ?? {}).length > 0) &&
       ficha.stock === 0
     ) {
       alertas.push('Publicado pero sin existencias: pausa el anuncio');

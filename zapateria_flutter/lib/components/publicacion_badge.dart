@@ -39,6 +39,29 @@ class PublicacionChip extends StatelessWidget {
   }
 }
 
+/// Dónde está publicado automáticamente.
+class EtiquetaRed extends StatelessWidget {
+  final String red;
+  const EtiquetaRed(this.red, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = red == 'instagram' ? const Color(0xFFC13584) : const Color(0xFF1877F2);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color.withOpacity(0.5)),
+      ),
+      child: Text(
+        red == 'instagram' ? '✓ Instagram' : '✓ Facebook',
+        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color),
+      ),
+    );
+  }
+}
+
 /// Marca en el catálogo: no muestra nada si el zapato no tiene publicación.
 class PublicacionBadge extends StatelessWidget {
   final String zapatoId;

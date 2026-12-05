@@ -26,6 +26,11 @@ class ZapatoPublicable {
   final String? publicacionId;
   final EstadoPublicacion? estado;
   final List<String> alertas;
+  /// Redes donde ya está publicado (facebook, instagram).
+  final Set<String> redes;
+
+  bool get publicado =>
+      redes.isNotEmpty || estado == EstadoPublicacion.publicada || estado == EstadoPublicacion.pausada;
 
   ZapatoPublicable.fromJson(Map<String, dynamic> j)
       : zapatoId = j['zapatoId'] as String,
@@ -36,6 +41,7 @@ class ZapatoPublicable {
         stock = (j['stock'] as num).toInt(),
         precio = parsePrice(j['precio']),
         publicacionId = (j['publicacion'] as Map?)?['id'] as String?,
+        redes = {...?((j['publicacion'] as Map?)?['redes'] as Map?)?.keys.cast<String>()},
         estado = j['publicacion'] == null ? null : _estado((j['publicacion'] as Map)['estado'] as String?),
         alertas = _textos(j['alertas']);
 }
