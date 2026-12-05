@@ -54,6 +54,9 @@ services:
       # Borradores con IA mientras quede cuota gratuita
       BORRADORES_AUTO: ${BORRADORES_AUTO:-false}
       IA_RESERVA: ${IA_RESERVA:-0}
+      # Correo de «toca compartir en grupos» (a CORREO_AVISOS o al dueño)
+      AVISOS_GRUPOS: ${AVISOS_GRUPOS:-false}
+      CORREO_AVISOS: ${CORREO_AVISOS:-}
       # Respaldo local (ver ia-local/README.md)
       OLLAMA_URL: ${OLLAMA_URL:-}
       OLLAMA_TOKEN: ${OLLAMA_TOKEN:-}

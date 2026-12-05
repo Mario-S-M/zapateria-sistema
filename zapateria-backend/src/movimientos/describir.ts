@@ -16,6 +16,7 @@ const NOMBRES: Record<string, string> = {
   inversionistas: 'inversionista',
   publicaciones: 'publicación',
   grupos: 'grupo',
+  avisos: 'aviso de grupo',
   programacion: 'programación',
   upload: 'foto',
   auth: 'sesión',

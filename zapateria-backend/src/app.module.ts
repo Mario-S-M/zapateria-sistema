@@ -29,6 +29,7 @@ import { Abono } from './entities/abono.entity';
 import { Publicacion } from './entities/publicacion.entity';
 import { UsoIa } from './entities/uso-ia.entity';
 import { Grupo } from './entities/grupo.entity';
+import { Aviso } from './entities/aviso.entity';
 import { Programacion } from './entities/programacion.entity';
 import { GruposModule } from './grupos/grupos.module';
 import { Usuario } from './entities/usuario.entity';
@@ -70,6 +71,7 @@ import { PublicacionModule } from './publicacion/publicacion.module';
         Publicacion,
         UsoIa,
         Grupo,
+        Aviso,
         Programacion,
         Usuario,
         Dispositivo,
