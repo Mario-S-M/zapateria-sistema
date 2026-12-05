@@ -39,25 +39,72 @@ class PublicacionChip extends StatelessWidget {
   }
 }
 
-/// Dónde está publicado automáticamente.
-class EtiquetaRed extends StatelessWidget {
+/// Logo de la red: Facebook o Instagram.
+class LogoRed extends StatelessWidget {
   final String red;
-  const EtiquetaRed(this.red, {super.key});
+  final double size;
+  const LogoRed(this.red, {super.key, this.size = 20});
 
   @override
   Widget build(BuildContext context) {
-    final color = red == 'instagram' ? const Color(0xFFC13584) : const Color(0xFF1877F2);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.12),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: color.withOpacity(0.5)),
+    final instagram = red == 'instagram';
+    final nombre = instagram ? 'Instagram' : 'Facebook';
+    return Tooltip(
+      message: 'Publicado en $nombre',
+      child: Semantics(
+        label: nombre,
+        child: instagram
+            ? CustomPaint(size: Size.square(size), painter: const _LogoInstagram())
+            : Icon(Icons.facebook, size: size, color: const Color(0xFF1877F2)),
       ),
-      child: Text(
-        red == 'instagram' ? '✓ Instagram' : '✓ Facebook',
-        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color),
-      ),
+    );
+  }
+}
+
+class _LogoInstagram extends CustomPainter {
+  const _LogoInstagram();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final l = size.width;
+    final cuadro = Offset.zero & size;
+    final fondo = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.bottomLeft,
+        end: Alignment.topRight,
+        colors: [Color(0xFFFEDA75), Color(0xFFFA7E1E), Color(0xFFD62976), Color(0xFF962FBF), Color(0xFF4F5BD5)],
+      ).createShader(cuadro);
+    canvas.drawRRect(RRect.fromRectAndRadius(cuadro.deflate(l * 0.06), Radius.circular(l * 0.26)), fondo);
+    final trazo = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = l * 0.08;
+    canvas.drawRRect(RRect.fromRectAndRadius(cuadro.deflate(l * 0.23), Radius.circular(l * 0.16)), trazo);
+    canvas.drawCircle(cuadro.center, l * 0.13, trazo);
+    canvas.drawCircle(Offset(l * 0.66, l * 0.34), l * 0.045, Paint()..color = Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Dónde está publicado: logos de las redes y, si aplica, el estado.
+class DondeEsta extends StatelessWidget {
+  final Set<String> redes;
+  final EstadoPublicacion estado;
+  const DondeEsta({super.key, required this.redes, required this.estado});
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        for (final red in const ['facebook', 'instagram'])
+          if (redes.contains(red)) LogoRed(red),
+        // "Revisado" ya no dice nada de lo que está en redes.
+        if (redes.isEmpty || estado == EstadoPublicacion.publicada) PublicacionChip(estado: estado),
+      ],
     );
   }
 }
@@ -69,11 +116,13 @@ class PublicacionBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<Map<String, EstadoPublicacion>>(
-      valueListenable: publicacionService.estados,
-      builder: (_, estados, __) {
-        final estado = estados[zapatoId];
-        return estado == null ? const SizedBox.shrink() : PublicacionChip(estado: estado);
+    return ListenableBuilder(
+      listenable: Listenable.merge([publicacionService.estados, publicacionService.redes]),
+      builder: (_, __) {
+        final estado = publicacionService.estados.value[zapatoId];
+        return estado == null
+            ? const SizedBox.shrink()
+            : DondeEsta(redes: publicacionService.redes.value[zapatoId] ?? const {}, estado: estado);
       },
     );
   }

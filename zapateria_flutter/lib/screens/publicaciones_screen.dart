@@ -19,7 +19,8 @@ class PublicacionesScreen extends StatefulWidget {
   State<PublicacionesScreen> createState() => _PublicacionesScreenState();
 }
 
-class _PublicacionesScreenState extends State<PublicacionesScreen> {
+class _PublicacionesScreenState extends State<PublicacionesScreen> with SingleTickerProviderStateMixin {
+  late final _pestanas = TabController(length: 3, vsync: this);
   List<ZapatoPublicable> _lista = [];
   bool _loading = false;
   String? _error;
@@ -29,6 +30,12 @@ class _PublicacionesScreenState extends State<PublicacionesScreen> {
   void initState() {
     super.initState();
     if (widget.activo) _load();
+  }
+
+  @override
+  void dispose() {
+    _pestanas.dispose();
+    super.dispose();
   }
 
   @override
@@ -55,8 +62,12 @@ class _PublicacionesScreenState extends State<PublicacionesScreen> {
     try {
       final id = z.publicacionId ?? (await publicacionService.crear(z.zapatoId)).id;
       if (!mounted) return;
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PublicacionScreen(id: id)));
-      if (mounted) _load();
+      final publicado =
+          await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => PublicacionScreen(id: id)));
+      if (!mounted) return;
+      // Recién publicado: se muestra en su pestaña.
+      if (publicado == true) _pestanas.animateTo(0);
+      _load();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
@@ -69,65 +80,65 @@ class _PublicacionesScreenState extends State<PublicacionesScreen> {
     final q = _busqueda.trim().toLowerCase();
     final filtrados =
         _lista.where((z) => q.isEmpty || '${z.nombre} ${z.modelo} ${z.marca ?? ''}'.toLowerCase().contains(q)).toList();
-    final publicados = filtrados.where((z) => z.publicado).toList();
+    final publicados = filtrados.where((z) => z.publicado).toList()
+      ..sort((a, b) => b.publicadoEl.compareTo(a.publicadoEl));
     final borradores = filtrados.where((z) => z.estado != null && !z.publicado).toList();
     final pendientes = filtrados.where((z) => z.estado == null).toList();
 
-    return DefaultTabController(
-      length: 3,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Marketplace'),
-          actions: [
-            IconButton(tooltip: 'Actualizar', icon: const Icon(Icons.refresh), onPressed: _load),
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Marketplace'),
+        actions: [
+          IconButton(tooltip: 'Actualizar', icon: const Icon(Icons.refresh), onPressed: _load),
+        ],
+        bottom: TabBar(
+          controller: _pestanas,
+          tabs: [
+            Tab(text: 'Publicados (${publicados.length})'),
+            Tab(text: 'Borradores (${borradores.length})'),
+            Tab(text: 'Faltan (${pendientes.length})'),
           ],
-          bottom: TabBar(
-            tabs: [
-              Tab(text: 'Publicados (${publicados.length})'),
-              Tab(text: 'Borradores (${borradores.length})'),
-              Tab(text: 'Faltan (${pendientes.length})'),
-            ],
-          ),
         ),
-        body: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: kIsWeb ? 800 : double.infinity),
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                  child: TextField(
-                    decoration: const InputDecoration(
-                      prefixIcon: Icon(Icons.search),
-                      hintText: 'Buscar por nombre, modelo o marca',
-                    ),
-                    onChanged: (v) => setState(() => _busqueda = v),
+      ),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: kIsWeb ? 800 : double.infinity),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: TextField(
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search),
+                    hintText: 'Buscar por nombre, modelo o marca',
                   ),
+                  onChanged: (v) => setState(() => _busqueda = v),
                 ),
-                Expanded(
-                  child: _loading
-                      ? const Center(child: CircularProgressIndicator())
-                      : _error != null
-                          ? Center(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Padding(padding: const EdgeInsets.all(16), child: Text(_error!)),
-                                  ElevatedButton(onPressed: _load, child: const Text('Reintentar')),
-                                ],
-                              ),
-                            )
-                          : TabBarView(
+              ),
+              Expanded(
+                child: _loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : _error != null
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                _Lista(publicados, 'Todavía no hay calzado publicado', _abrir),
-                                _Lista(borradores, 'No hay borradores', _abrir),
-                                _Lista(pendientes, 'Todo el catálogo tiene publicación', _abrir),
+                                Padding(padding: const EdgeInsets.all(16), child: Text(_error!)),
+                                ElevatedButton(onPressed: _load, child: const Text('Reintentar')),
                               ],
                             ),
-                ),
-              ],
-            ),
+                          )
+                        : TabBarView(
+                            controller: _pestanas,
+                            children: [
+                              _Lista(publicados, 'Todavía no hay calzado publicado', _abrir),
+                              _Lista(borradores, 'No hay borradores', _abrir),
+                              _Lista(pendientes, 'Todo el catálogo tiene publicación', _abrir),
+                            ],
+                          ),
+              ),
+            ],
           ),
         ),
       ),
@@ -171,15 +182,7 @@ class _Lista extends StatelessWidget {
                 Text('${z.modelo} · ${formatPesoCorto(z.precio)} · ${z.stock} pares'),
                 if (z.estado != null) ...[
                   const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 6,
-                    children: [
-                      for (final red in z.redes) EtiquetaRed(red),
-                      // "Revisado" ya no dice nada de lo que está en redes.
-                      if (z.redes.isEmpty || z.estado == EstadoPublicacion.publicada)
-                        PublicacionChip(estado: z.estado!),
-                    ],
-                  ),
+                  DondeEsta(redes: z.redes, estado: z.estado!),
                 ],
                 for (final a in z.alertas) Text(a, style: TextStyle(color: theme.colorScheme.error, fontSize: 12)),
               ],

@@ -9,10 +9,20 @@ import { PublicacionService } from './publicacion.service';
 import { RedesController } from '../redes/redes.controller';
 import { RedesService } from '../redes/redes.service';
 import { RedactorService } from './redactor.service';
+import { BorradoresAutoService } from './borradores-auto.service';
+import { MovimientosModule } from '../movimientos/movimientos.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Publicacion, Zapato, Inventario, UsoIa])],
+  imports: [
+    TypeOrmModule.forFeature([Publicacion, Zapato, Inventario, UsoIa]),
+    MovimientosModule,
+  ],
   controllers: [PublicacionController, RedesController],
-  providers: [RedesService, PublicacionService, RedactorService],
+  providers: [
+    RedesService,
+    PublicacionService,
+    RedactorService,
+    BorradoresAutoService,
+  ],
 })
 export class PublicacionModule {}

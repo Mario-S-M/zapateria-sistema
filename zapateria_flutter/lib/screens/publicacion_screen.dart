@@ -74,6 +74,12 @@ class _PublicacionScreenState extends State<PublicacionScreen> {
     if (mounted) setState(() => _ocupado = null);
   }
 
+  /// Cierra el anuncio y deja la lista en «Publicados».
+  void _volverAPublicados(String aviso) {
+    _aviso(aviso);
+    Navigator.of(context).pop(true);
+  }
+
   Future<PublicacionDetalle> _guardar([EstadoPublicacion? estado]) {
     final precio = double.tryParse(_precio.text.replaceAll(',', '').trim());
     if (precio == null) return Future.error('Escribe un precio válido');
@@ -366,6 +372,7 @@ class _PublicacionScreenState extends State<PublicacionScreen> {
             guardar: _guardar,
             alRevisar: () =>
                 _ejecutar('Guardando…', () => _guardar(EstadoPublicacion.revisada), 'Marcado como revisado'),
+            alPublicar: _volverAPublicados,
             alCambiar: (nueva) {
               if (mounted) setState(() => _p = nueva);
             },
@@ -401,7 +408,10 @@ class _PublicacionScreenState extends State<PublicacionScreen> {
                   onPressed: libre
                       ? () async {
                           if (!await confirmarAccion(context, 'Marcar como publicado') || !mounted) return;
-                          await _ejecutar('Guardando…', () => _guardar(EstadoPublicacion.publicada), 'Marcado como publicado');
+                          await _ejecutar('Guardando…', () => _guardar(EstadoPublicacion.publicada));
+                          if (mounted && _p?.estado == EstadoPublicacion.publicada) {
+                            _volverAPublicados('Marcado como publicado');
+                          }
                         }
                       : null,
                   icon: const Icon(Icons.storefront),

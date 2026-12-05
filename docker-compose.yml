@@ -51,6 +51,9 @@ services:
       RESUMEN_HORA: ${RESUMEN_HORA:-21}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
+      # Borradores con IA mientras quede cuota gratuita
+      BORRADORES_AUTO: ${BORRADORES_AUTO:-false}
+      IA_RESERVA: ${IA_RESERVA:-0}
       # Respaldo local (ver ia-local/README.md)
       OLLAMA_URL: ${OLLAMA_URL:-}
       OLLAMA_TOKEN: ${OLLAMA_TOKEN:-}

@@ -127,7 +127,7 @@ export class PublicacionService {
     return this.detalle(guardada.id);
   }
 
-  async generar(id: string) {
+  async generar(id: string, opciones: { soloOpenRouter?: boolean } = {}) {
     const publicacion = await this.buscar(id);
     const { zapato, inventario } = await this.datosZapato(publicacion.zapatoId);
     const ficha = this.ficha(zapato, inventario);
@@ -150,7 +150,7 @@ export class PublicacionService {
             : 'juvenil y adulto',
     };
     const texto = await this.redactor
-      .redactar(datos, fotos)
+      .redactar(datos, fotos, opciones)
       .catch(async (e) => {
         await this.usos.save({ ok: false });
         throw e;

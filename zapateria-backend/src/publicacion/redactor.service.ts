@@ -73,8 +73,9 @@ export class RedactorService {
   async redactar(
     datos: Record<string, unknown>,
     fotos: string[] = [],
+    { soloOpenRouter = false } = {},
   ): Promise<TextoGenerado> {
-    const local = respaldoLocal();
+    const local = soloOpenRouter ? null : respaldoLocal();
     const key = process.env.OPENROUTER_API_KEY;
     if (key || !local) {
       try {

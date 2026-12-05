@@ -14,6 +14,14 @@ EstadoPublicacion _estado(String? v) => EstadoPublicacion.values.firstWhere(
 
 List<String> _textos(dynamic v) => (v as List? ?? []).whereType<String>().toList();
 
+String _publicadoEl(Map? p) {
+  final fechas = [
+    for (final r in ((p?['redes'] as Map?)?.values ?? const [])) (r as Map)['fecha'] as String? ?? '',
+    p?['publicadaEn'] as String? ?? '',
+  ]..sort();
+  return fechas.last;
+}
+
 /// Un zapato del catálogo con su publicación en Marketplace (si ya tiene).
 class ZapatoPublicable {
   final String zapatoId;
@@ -29,6 +37,9 @@ class ZapatoPublicable {
   /// Redes donde ya está publicado (facebook, instagram).
   final Set<String> redes;
 
+  /// Última vez que se publicó, para listar primero lo más reciente.
+  final String publicadoEl;
+
   bool get publicado =>
       redes.isNotEmpty || estado == EstadoPublicacion.publicada || estado == EstadoPublicacion.pausada;
 
@@ -42,6 +53,7 @@ class ZapatoPublicable {
         precio = parsePrice(j['precio']),
         publicacionId = (j['publicacion'] as Map?)?['id'] as String?,
         redes = {...?((j['publicacion'] as Map?)?['redes'] as Map?)?.keys.cast<String>()},
+        publicadoEl = _publicadoEl(j['publicacion'] as Map?),
         estado = j['publicacion'] == null ? null : _estado((j['publicacion'] as Map)['estado'] as String?),
         alertas = _textos(j['alertas']);
 }
@@ -160,9 +172,16 @@ class PublicacionService {
   /// Estado por zapato, para marcar en el catálogo lo que ya está en Marketplace.
   final estados = ValueNotifier<Map<String, EstadoPublicacion>>({});
 
+  /// Redes donde está cada zapato, para mostrar sus logos en el catálogo.
+  final redes = ValueNotifier<Map<String, Set<String>>>({});
+
   Future<List<ZapatoPublicable>> getResumen() async {
     final response = await _dio.get('/publicaciones');
     final lista = (response.data as List).map((j) => ZapatoPublicable.fromJson(j as Map<String, dynamic>)).toList();
+    redes.value = {
+      for (final z in lista)
+        if (z.redes.isNotEmpty) z.zapatoId: z.redes,
+    };
     estados.value = {
       for (final z in lista)
         if (z.estado != null) z.zapatoId: z.estado!,
@@ -247,6 +266,7 @@ class PublicacionService {
 
   PublicacionDetalle _detalle(Response response) {
     final d = PublicacionDetalle.fromJson(response.data as Map<String, dynamic>);
+    redes.value = {...redes.value, d.zapatoId: d.redes.keys.toSet()};
     estados.value = {...estados.value, d.zapatoId: d.estado};
     return d;
   }

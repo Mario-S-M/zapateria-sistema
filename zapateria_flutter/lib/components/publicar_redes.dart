@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:zapateria_flutter/components/publicacion_badge.dart';
 import 'package:zapateria_flutter/services/publicacion_service.dart';
 import 'package:zapateria_flutter/utils/confirmar_accion.dart';
 import 'package:zapateria_flutter/utils/error_utils.dart';
@@ -17,8 +18,16 @@ class PublicarRedes extends StatefulWidget {
   /// Marca el anuncio como revisado (requisito para publicar).
   final VoidCallback alRevisar;
 
+  /// Todo lo elegido quedó publicado: recibe el aviso a mostrar.
+  final ValueChanged<String>? alPublicar;
+
   const PublicarRedes(
-      {super.key, required this.publicacion, required this.guardar, required this.alCambiar, required this.alRevisar});
+      {super.key,
+      required this.publicacion,
+      required this.guardar,
+      required this.alCambiar,
+      required this.alRevisar,
+      this.alPublicar});
 
   @override
   State<PublicarRedes> createState() => _PublicarRedesState();
@@ -59,6 +68,7 @@ class _PublicarRedesState extends State<PublicarRedes> {
           .join('\n');
       widget.alCambiar(await publicacionService.getOne(id));
       if (mounted) setState(() => _elegidas.removeWhere((d) => resultados.any((r) => r.destino == d && r.ok)));
+      if (mounted && resultados.every((r) => r.ok)) widget.alPublicar?.call('Publicado en $donde');
     } catch (e) {
       _resultado = '${friendlyError(e)}\nRevisa la Página antes de reintentar.';
     }
@@ -141,6 +151,7 @@ class _PublicarRedesState extends State<PublicarRedes> {
             ? null
             : (v) => setState(() => v! ? _elegidas.add(d) : _elegidas.remove(d)),
         title: Text(nombre),
+        secondary: LogoRed(d),
       );
     }
     return Column(
@@ -151,6 +162,8 @@ class _PublicarRedesState extends State<PublicarRedes> {
           children: [
             const Icon(Icons.check_box, color: Colors.green),
             const SizedBox(width: 12),
+            LogoRed(d),
+            const SizedBox(width: 8),
             Expanded(child: Text('$nombre · publicado', style: const TextStyle(fontWeight: FontWeight.w600))),
           ],
         ),
