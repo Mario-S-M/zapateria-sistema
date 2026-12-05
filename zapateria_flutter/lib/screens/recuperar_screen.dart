@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:zapateria_flutter/services/auth_service.dart';
 import 'package:zapateria_flutter/utils/error_utils.dart';
+import 'package:zapateria_flutter/utils/validaciones.dart';
 
 /// Cambia una clave olvidada con un código enviado al correo del dueño.
 class RecuperarScreen extends StatefulWidget {
@@ -46,9 +48,9 @@ class _RecuperarScreenState extends State<RecuperarScreen> {
   Future<void> _cambiar() async {
     if (!_formulario.currentState!.validate()) return;
     await _hacer(() async {
-      final usuario = await authService.restablecer(_desafio!.id, _codigo.text.trim(), _nueva.text);
+      await authService.restablecer(_desafio!.id, _codigo.text.trim(), _nueva.text);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Clave cambiada. Usuario: $usuario')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Clave cambiada. Ya puedes entrar.')));
       Navigator.pop(context);
     });
   }
@@ -65,6 +67,7 @@ class _RecuperarScreenState extends State<RecuperarScreen> {
             constraints: const BoxConstraints(maxWidth: 400),
             child: Form(
               key: _formulario,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -86,15 +89,17 @@ class _RecuperarScreenState extends State<RecuperarScreen> {
                       controller: _codigo,
                       keyboardType: TextInputType.number,
                       maxLength: 6,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       decoration: const InputDecoration(labelText: 'Código', counterText: ''),
-                      validator: (v) => RegExp(r'^\d{6}$').hasMatch(v?.trim() ?? '') ? null : 'Son 6 dígitos',
+                      validator: validarCodigo,
                     ),
                     const SizedBox(height: 12),
                     TextFormField(
                       controller: _nueva,
                       obscureText: true,
-                      decoration: const InputDecoration(labelText: 'Clave nueva (mínimo 8)'),
-                      validator: (v) => (v?.length ?? 0) < 8 ? 'Mínimo 8 caracteres' : null,
+                      decoration:
+                          const InputDecoration(labelText: 'Clave nueva', helperText: 'Mínimo 8, con letras y números'),
+                      validator: validarClaveNueva,
                     ),
                     const SizedBox(height: 12),
                     TextFormField(

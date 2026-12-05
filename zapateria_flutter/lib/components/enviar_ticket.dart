@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:zapateria_flutter/services/auth_service.dart';
 import 'package:zapateria_flutter/utils/error_utils.dart';
+import 'package:zapateria_flutter/utils/validaciones.dart';
 
 /// Pide el correo del cliente y le manda el ticket de [folio].
 Future<void> enviarTicketPorCorreo(BuildContext context, String folio) async {
@@ -48,7 +49,7 @@ class _DialogoCorreoState extends State<_DialogoCorreo> {
           autofocus: true,
           keyboardType: TextInputType.emailAddress,
           decoration: const InputDecoration(labelText: 'Correo del cliente'),
-          validator: (v) => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v?.trim() ?? '') ? null : 'Correo no válido',
+          validator: validarCorreo,
           onFieldSubmitted: (_) => _aceptar(),
         ),
       ),

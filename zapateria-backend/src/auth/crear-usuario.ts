@@ -51,9 +51,8 @@ async function main() {
     }
   };
 
-  const usuario =
-    (await preguntar('Usuario de la tienda [tienda]: ')).trim().toLowerCase() ||
-    'tienda';
+  // La app no lo pide: la persona entra con su nombre y la contraseña de la tienda.
+  const usuario = 'tienda';
   const contrasena = await clave('Contraseña de la tienda');
   let dueno = await clave('Clave del dueño');
   while (dueno === contrasena) {

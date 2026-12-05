@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:zapateria_flutter/components/neo_style.dart';
 import 'package:zapateria_flutter/config/business_config.dart';
@@ -6,6 +7,7 @@ import 'package:zapateria_flutter/providers/auth_provider.dart';
 import 'package:zapateria_flutter/screens/recuperar_screen.dart';
 import 'package:zapateria_flutter/services/auth_service.dart';
 import 'package:zapateria_flutter/utils/error_utils.dart';
+import 'package:zapateria_flutter/utils/validaciones.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -16,7 +18,6 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _formulario = GlobalKey<FormState>();
-  final _usuario = TextEditingController(text: 'tienda');
   final _contrasena = TextEditingController();
   final _nombre = TextEditingController();
   bool _entrando = false;
@@ -28,7 +29,6 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void dispose() {
     _codigo.dispose();
-    _usuario.dispose();
     _contrasena.dispose();
     _nombre.dispose();
     super.dispose();
@@ -46,7 +46,7 @@ class _LoginScreenState extends State<LoginScreen> {
         await auth.verificarCodigo(_desafio!.id, _codigo.text.trim());
         return;
       }
-      final desafio = await auth.iniciarSesion(_usuario.text.trim(), _contrasena.text, _nombre.text.trim());
+      final desafio = await auth.iniciarSesion(ordenarNombre(_nombre.text), _contrasena.text);
       if (desafio != null && mounted) {
         setState(() {
           _desafio = desafio;
@@ -64,8 +64,6 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  String? _requerido(String? v) => (v == null || v.trim().length < 2) ? 'Escribe este dato' : null;
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -80,6 +78,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 padding: const EdgeInsets.all(24),
                 child: Form(
                   key: _formulario,
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
                   child: AutofillGroup(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -93,38 +92,35 @@ class _LoginScreenState extends State<LoginScreen> {
                         const SizedBox(height: 24),
                         if (_desafio == null) ...[
                           TextFormField(
-                            controller: _usuario,
-                            decoration: const InputDecoration(labelText: 'Usuario'),
-                            autofillHints: const [AutofillHints.username],
+                            controller: _nombre,
+                            decoration:
+                                const InputDecoration(labelText: 'Tu nombre', prefixIcon: Icon(Icons.person_outline)),
+                            autofillHints: const [AutofillHints.givenName],
+                            textCapitalization: TextCapitalization.words,
                             textInputAction: TextInputAction.next,
-                            validator: _requerido,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(letrasDeNombre),
+                              LengthLimitingTextInputFormatter(40),
+                            ],
+                            validator: validarNombre,
                           ),
                           const SizedBox(height: 12),
                           TextFormField(
                             controller: _contrasena,
                             obscureText: !_ver,
                             autofillHints: const [AutofillHints.password],
-                            textInputAction: TextInputAction.next,
+                            inputFormatters: [LengthLimitingTextInputFormatter(200)],
+                            onFieldSubmitted: (_) => _entrar(),
                             decoration: InputDecoration(
                               labelText: 'Contraseña',
+                              prefixIcon: const Icon(Icons.key_outlined),
                               suffixIcon: IconButton(
                                 tooltip: _ver ? 'Ocultar' : 'Mostrar',
                                 icon: Icon(_ver ? Icons.visibility_off : Icons.visibility),
                                 onPressed: () => setState(() => _ver = !_ver),
                               ),
                             ),
-                            validator: _requerido,
-                          ),
-                          const SizedBox(height: 12),
-                          TextFormField(
-                            controller: _nombre,
-                            decoration: const InputDecoration(
-                              labelText: 'Nombre de este dispositivo',
-                              hintText: 'Ej. Celular de Araceli, Caja',
-                              helperText: 'Aparece en el historial de movimientos',
-                            ),
-                            onFieldSubmitted: (_) => _entrar(),
-                            validator: _requerido,
+                            validator: validarContrasena,
                           ),
                         ] else ...[
                           Text(
@@ -139,11 +135,12 @@ class _LoginScreenState extends State<LoginScreen> {
                             keyboardType: TextInputType.number,
                             textAlign: TextAlign.center,
                             maxLength: 6,
+                            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                             autofillHints: const [AutofillHints.oneTimeCode],
                             style: const TextStyle(fontSize: 24, letterSpacing: 8),
                             decoration: const InputDecoration(labelText: 'Código', counterText: ''),
                             onFieldSubmitted: (_) => _entrar(),
-                            validator: (v) => RegExp(r'^\d{6}$').hasMatch(v?.trim() ?? '') ? null : 'Son 6 dígitos',
+                            validator: validarCodigo,
                           ),
                           TextButton(
                             onPressed: _entrando

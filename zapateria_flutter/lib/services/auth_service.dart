@@ -75,15 +75,15 @@ class AuthService {
 
   /// Devuelve la sesión, o el desafío si hay que escribir el código del correo.
   Future<({Sesion? sesion, Desafio? desafio})> login(
-    String usuario,
+    String nombre,
     String contrasena,
-    String dispositivo,
+    String equipo,
     String plataforma,
   ) async {
     final r = await _dio.post('/auth/login', data: {
-      'usuario': usuario,
+      'nombre': nombre,
       'contrasena': contrasena,
-      'dispositivo': dispositivo,
+      'dispositivo': equipo,
       'plataforma': plataforma,
     });
     if (r.data['requiereCodigo'] == true) {
@@ -105,10 +105,8 @@ class AuthService {
     return (id: r.data['desafio'] as String, correo: r.data['correo'] as String);
   }
 
-  /// Devuelve el usuario de la tienda.
-  Future<String> restablecer(String desafio, String codigo, String claveNueva) async =>
-      (await _dio.post('/auth/restablecer', data: {'desafio': desafio, 'codigo': codigo, 'claveNueva': claveNueva}))
-          .data['usuario'] as String;
+  Future<void> restablecer(String desafio, String codigo, String claveNueva) =>
+      _dio.post('/auth/restablecer', data: {'desafio': desafio, 'codigo': codigo, 'claveNueva': claveNueva});
 
   Future<void> enviarTicket(String folio, String correo) =>
       _dio.post('/correo/ticket', data: {'folio': folio, 'correo': correo});

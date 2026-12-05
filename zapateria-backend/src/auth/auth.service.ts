@@ -55,13 +55,14 @@ export class AuthService {
     this.intentos.revisar('login:*', 50);
     const usuario = await this.usuario();
     const claveBien = await verificarClave(dto.contrasena, usuario.claveHash);
-    if (!claveBien || dto.usuario.trim().toLowerCase() !== usuario.usuario) {
+    if (!claveBien) {
       this.anotarFallo(`login:${ip}`, 'inicio de sesión');
       this.intentos.fallo('login:*');
-      throw new UnauthorizedException('Usuario o contraseña incorrectos');
+      throw new UnauthorizedException('Contraseña incorrecta');
     }
     this.intentos.exito(`login:${ip}`);
-    const nombre = dto.dispositivo.trim();
+    // En el historial se ve quién y desde qué equipo.
+    const nombre = `${dto.nombre} · ${dto.dispositivo}`;
     const plataforma = dto.plataforma ?? 'desconocida';
     // Cada inicio con contraseña es un equipo nuevo: con correo configurado pide código.
     if (this.codigos.activo())
@@ -114,7 +115,7 @@ export class AuthService {
         : 'Se cambió la contraseña de la tienda',
       'Todos los dispositivos deben volver a iniciar sesión.',
     );
-    return { ok: true, usuario: u.usuario };
+    return { ok: true };
   }
 
   private anotarFallo(llave: string, donde: string) {

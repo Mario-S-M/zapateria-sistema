@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../services/api_client.dart';
 import '../services/auth_service.dart';
 import '../services/huella.dart';
+import '../utils/nombre_equipo.dart';
 
 enum EstadoSesion { cargando, sinSesion, bloqueada, activa }
 
@@ -50,8 +51,8 @@ class AuthProvider extends ChangeNotifier {
   }
 
   /// Devuelve el desafío si falta el código del correo; null si ya entró.
-  Future<Desafio?> iniciarSesion(String usuario, String contrasena, String nombre) async {
-    final r = await authService.login(usuario, contrasena, nombre, plataforma);
+  Future<Desafio?> iniciarSesion(String nombre, String contrasena) async {
+    final r = await authService.login(nombre, contrasena, await nombreDelEquipo(), plataforma);
     if (r.sesion != null) await _abrir(r.sesion!);
     return r.desafio;
   }

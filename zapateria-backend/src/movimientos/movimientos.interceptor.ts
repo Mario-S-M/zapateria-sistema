@@ -41,7 +41,10 @@ export class MovimientosInterceptor implements NestInterceptor {
           };
           // En el login la sesión nace durante la petición.
           const quien = req.dispositivo ?? r.dispositivo;
-          const intento = (cuerpo as { dispositivo?: string })?.dispositivo;
+          const c = cuerpo as { nombre?: string; dispositivo?: string };
+          const intento = [c?.nombre, c?.dispositivo]
+            .filter((x) => typeof x === 'string')
+            .join(' · ');
           return this.movimientos.registrar({
             dispositivoId: quien?.id ?? null,
             dispositivoNombre:

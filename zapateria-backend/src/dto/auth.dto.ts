@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import {
   IsUUID,
   Matches,
@@ -8,17 +9,24 @@ import {
   MinLength,
 } from 'class-validator';
 
+const recortar = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : value;
+
 export class LoginDto {
-  @IsString()
-  @MaxLength(60)
-  usuario: string;
+  /** Nombre de la persona; el usuario de la tienda es uno solo. */
+  @Transform(recortar)
+  @Matches(/^\p{L}[\p{L} .'-]{1,39}$/u, {
+    message: 'Escribe tu nombre (solo letras)',
+  })
+  nombre: string;
 
   @IsString()
   @MaxLength(200)
   contrasena: string;
 
   @IsString()
-  @MinLength(2, { message: 'Ponle un nombre a este dispositivo' })
+  @Transform(recortar)
+  @MinLength(2)
   @MaxLength(60)
   dispositivo: string;
 
@@ -63,5 +71,8 @@ export class RestablecerDto extends VerificarDto {
   @IsString()
   @MinLength(8, { message: 'Mínimo 8 caracteres' })
   @MaxLength(200)
+  @Matches(/^(?=\S)(?=.*\p{L})(?=.*\d)[\s\S]*\S$/u, {
+    message: 'La clave nueva debe combinar letras y números',
+  })
   claveNueva: string;
 }
