@@ -14,6 +14,10 @@ export class Dispositivo {
   @Column()
   nombre: string;
 
+  /** Cuenta personal con la que se entró; null = contraseña compartida. */
+  @Column({ type: 'varchar', nullable: true })
+  cuentaId: string | null;
+
   @Column({ default: 'desconocida' })
   plataforma: string;
 
@@ -40,6 +44,9 @@ export class Dispositivo {
   /** Hasta cuándo está abierta el área del dueño en este dispositivo. */
   @Column({ type: 'timestamptz', nullable: true })
   duenoHasta: Date | null;
+
+  /** No se guarda: la cuenta aún tiene la contraseña que le asignaron. */
+  debeCambiar?: boolean;
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;

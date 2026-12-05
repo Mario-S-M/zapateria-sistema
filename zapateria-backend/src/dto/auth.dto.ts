@@ -69,8 +69,14 @@ export class VerificarDto {
 }
 
 export class RecuperarDto {
-  @IsIn(['contrasena', 'dueno'])
-  cual: 'contrasena' | 'dueno';
+  @IsIn(['contrasena', 'dueno', 'cuenta'])
+  cual: 'contrasena' | 'dueno' | 'cuenta';
+
+  /** Solo para recuperar la contraseña de una cuenta. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  nombre?: string;
 }
 
 export class RestablecerDto extends VerificarDto {

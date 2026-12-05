@@ -1,5 +1,5 @@
 const SECRETO =
-  /contrase|password|clave|token|secret|authorization|hash|desafio|confianza|^codigo$/i;
+  /contrase|password|clave|token|secret|authorization|hash|desafio|confianza|^codigo$|^actual$|^nueva$/i;
 const MAX_TEXTO = 500;
 const MAX_JSON = 60000;
 

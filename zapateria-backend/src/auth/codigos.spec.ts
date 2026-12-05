@@ -37,7 +37,7 @@ function preparar() {
   const correo = {
     configurado: () => true,
     destinoOculto: () => 'ma***@x.com',
-    alDueno: (asunto: string) => {
+    enviar: (_para: string, asunto: string) => {
       enviado = /\d{6}/.exec(asunto)![0];
       return Promise.resolve();
     },
@@ -52,7 +52,7 @@ describe('código por correo', () => {
     const t = preparar();
     const d = await t.s.enviar('Caja', 'web', '1');
     expect(t.r.fila().codigoHash).not.toContain(t.codigo());
-    await expect(t.s.verificar(d.desafio, t.codigo())).resolves.toEqual({
+    await expect(t.s.verificar(d.desafio, t.codigo())).resolves.toMatchObject({
       nombre: 'Caja',
       plataforma: 'web',
     });

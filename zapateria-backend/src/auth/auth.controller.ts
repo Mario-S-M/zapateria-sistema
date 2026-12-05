@@ -20,9 +20,10 @@ import {
   RecuperarDto,
   RestablecerDto,
 } from '../dto/auth.dto';
+import { CambiarClaveDto } from '../dto/cuenta.dto';
 import { Dispositivo } from '../entities/dispositivo.entity';
 import { AuthService } from './auth.service';
-import { ipDe, Publico, Sesion, SoloDueno } from './decoradores';
+import { ipDe, PermiteCambio, Publico, Sesion, SoloDueno } from './decoradores';
 
 @Controller('auth')
 export class AuthController {
@@ -46,7 +47,7 @@ export class AuthController {
   @Post('recuperar')
   @HttpCode(200)
   recuperar(@Body() dto: RecuperarDto, @Req() req: Request) {
-    return this.auth.recuperar(dto.cual, ipDe(req));
+    return this.auth.recuperar(dto.cual, ipDe(req), dto.nombre);
   }
 
   @Publico()
@@ -56,11 +57,20 @@ export class AuthController {
     return this.auth.restablecer(dto.desafio, dto.codigo, dto.claveNueva);
   }
 
+  @PermiteCambio()
+  @Post('cambiar-clave')
+  @HttpCode(200)
+  cambiarClave(@Body() dto: CambiarClaveDto, @Sesion() d?: Dispositivo) {
+    return this.auth.cambiarClave(dto.actual, dto.nueva, this.exigida(d));
+  }
+
+  @PermiteCambio()
   @Get('yo')
   yo(@Sesion() d?: Dispositivo) {
     return this.auth.vista(this.exigida(d));
   }
 
+  @PermiteCambio()
   @Post('logout')
   @HttpCode(200)
   logout(@Sesion() d?: Dispositivo) {

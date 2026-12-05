@@ -18,13 +18,15 @@ class _RecuperarScreenState extends State<RecuperarScreen> {
   final _codigo = TextEditingController();
   final _nueva = TextEditingController();
   final _repetida = TextEditingController();
-  String _cual = 'contrasena';
+  String _cual = 'cuenta';
+  final _nombre = TextEditingController();
   Desafio? _desafio;
   bool _ocupado = false;
   String? _error;
 
   @override
   void dispose() {
+    _nombre.dispose();
     _codigo.dispose();
     _nueva.dispose();
     _repetida.dispose();
@@ -44,7 +46,11 @@ class _RecuperarScreenState extends State<RecuperarScreen> {
     if (mounted) setState(() => _ocupado = false);
   }
 
-  Future<void> _pedir() => _hacer(() async => _desafio = await authService.recuperar(_cual));
+  Future<void> _pedir() async {
+    if (!_formulario.currentState!.validate()) return;
+    await _hacer(() async =>
+        _desafio = await authService.recuperar(_cual, _cual == 'cuenta' ? ordenarNombre(_nombre.text) : null));
+  }
 
   Future<void> _cambiar() async {
     if (!_formulario.currentState!.validate()) return;
@@ -73,16 +79,26 @@ class _RecuperarScreenState extends State<RecuperarScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (_desafio == null) ...[
-                    const Text('Elige qué clave olvidaste. Enviaremos un código al correo del dueño.'),
+                    const Text('Elige qué clave olvidaste. Te enviaremos un código por correo.'),
                     const SizedBox(height: 16),
                     SegmentedButton<String>(
                       segments: const [
-                        ButtonSegment(value: 'contrasena', label: Text('Contraseña')),
-                        ButtonSegment(value: 'dueno', label: Text('Clave del dueño')),
+                        ButtonSegment(value: 'cuenta', label: Text('La mía')),
+                        ButtonSegment(value: 'contrasena', label: Text('De la tienda')),
+                        ButtonSegment(value: 'dueno', label: Text('Del dueño')),
                       ],
                       selected: {_cual},
                       onSelectionChanged: (s) => setState(() => _cual = s.first),
                     ),
+                    if (_cual == 'cuenta') ...[
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _nombre,
+                        textCapitalization: TextCapitalization.words,
+                        decoration: const InputDecoration(labelText: 'Tu nombre'),
+                        validator: validarNombre,
+                      ),
+                    ],
                   ] else ...[
                     Text('Código enviado a ${_desafio!.correo}. Vence en 10 minutos.'),
                     const SizedBox(height: 16),

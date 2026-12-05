@@ -22,6 +22,10 @@ export class Usuario {
   @Column()
   claveDuenoHash: string;
 
+  /** Si se puede entrar con la contraseña compartida (sin cuenta personal). */
+  @Column({ default: true })
+  permiteCompartida: boolean;
+
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 

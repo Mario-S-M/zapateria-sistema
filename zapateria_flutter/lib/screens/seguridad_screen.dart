@@ -5,6 +5,8 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:zapateria_flutter/components/neo_style.dart';
 import 'package:zapateria_flutter/providers/auth_provider.dart';
+import 'package:zapateria_flutter/screens/cambiar_clave_screen.dart';
+import 'package:zapateria_flutter/screens/cuentas_tab.dart';
 import 'package:zapateria_flutter/services/auth_service.dart';
 import 'package:zapateria_flutter/services/huella.dart';
 import 'package:zapateria_flutter/utils/error_utils.dart';
@@ -41,13 +43,25 @@ class SeguridadScreen extends StatelessWidget {
                   subtitle: const Text('Sesión abierta'),
                 ),
               ),
+              if (auth.dispositivo?.personal ?? false)
+                NeoCard(
+                  padding: EdgeInsets.zero,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  child: ListTile(
+                    leading: const Icon(Icons.password),
+                    title: const Text('Cambiar mi contraseña'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () =>
+                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CambiarClaveScreen())),
+                  ),
+                ),
               const _BiometriaWebTarjeta(),
               NeoCard(
                 padding: EdgeInsets.zero,
                 child: ListTile(
                   leading: const Icon(Icons.history),
                   title: const Text('Área del dueño'),
-                  subtitle: const Text('Historial de movimientos y dispositivos. Pide la clave del dueño.'),
+                  subtitle: const Text('Cuentas, historial y dispositivos. Pide la clave del dueño.'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => _areaDueno(context),
                 ),
@@ -113,14 +127,14 @@ class _DuenoScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Área del dueño'),
-          bottom: const TabBar(tabs: [Tab(text: 'Historial'), Tab(text: 'Dispositivos')]),
+          bottom: const TabBar(tabs: [Tab(text: 'Cuentas'), Tab(text: 'Historial'), Tab(text: 'Dispositivos')]),
         ),
         body: const Center(
-          child: SizedBox(width: 800, child: TabBarView(children: [_Historial(), _Dispositivos()])),
+          child: SizedBox(width: 800, child: TabBarView(children: [CuentasTab(), _Historial(), _Dispositivos()])),
         ),
       ),
     );
@@ -135,6 +149,7 @@ const _recursos = <String?, String>{
   'apartado': 'Apartados',
   'publicación': 'Publicaciones',
   'sesión': 'Sesiones',
+  'cuenta': 'Cuentas',
 };
 
 class _Historial extends StatefulWidget {

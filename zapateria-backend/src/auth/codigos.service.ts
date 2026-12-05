@@ -35,6 +35,7 @@ export class CodigosService {
     plataforma: string,
     ip: string,
     proposito: Proposito = 'acceso',
+    persona?: { cuentaId: string; correo: string },
   ) {
     // Tope de correos: nadie puede llenar el buzón ni gastar el plan.
     this.intentos.revisar(`envio:${ip}`);
@@ -48,6 +49,7 @@ export class CodigosService {
       this.codigos.create({
         codigoHash: '',
         proposito,
+        cuentaId: persona?.cuentaId ?? null,
         nombre,
         plataforma,
         expira: new Date(Date.now() + VIGENCIA_CODIGO_MS),
@@ -66,7 +68,9 @@ export class CodigosService {
             `Código para cambiar una clave: ${codigo}`,
             `Alguien pidió cambiar <b>${nombre === 'dueno' ? 'la clave del dueño' : 'la contraseña de la tienda'}</b>.`,
           ];
-    await this.correo.alDueno(
+    const para = persona?.correo ?? process.env.CORREO_DUENO ?? '';
+    await this.correo.enviar(
+      para,
       asunto,
       marco(
         'Código de verificación',
@@ -78,7 +82,7 @@ export class CodigosService {
     return {
       requiereCodigo: true,
       desafio: fila.id,
-      correo: this.correo.destinoOculto(),
+      correo: this.correo.destinoOculto(para),
     };
   }
 
@@ -120,6 +124,10 @@ export class CodigosService {
       { usado: true },
     );
     if (!gastado.affected) throw new ForbiddenException('Ese código ya se usó');
-    return { nombre: fila.nombre, plataforma: fila.plataforma };
+    return {
+      nombre: fila.nombre,
+      plataforma: fila.plataforma,
+      cuentaId: fila.cuentaId,
+    };
   }
 }

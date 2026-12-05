@@ -18,6 +18,7 @@ import { Inversionista } from '../entities/inversionista.entity';
 import { Publicacion } from '../entities/publicacion.entity';
 import { Inventario } from '../entities/inventario.entity';
 import { Dispositivo } from '../entities/dispositivo.entity';
+import { Cuenta } from '../entities/cuenta.entity';
 import { ConsultaMovimientosDto } from '../dto/movimiento.dto';
 
 /** Qué entidad hay detrás de cada recurso, para fotografiarla antes del cambio. */
@@ -37,6 +38,7 @@ const ENTIDADES: Record<
   inversionista: { entidad: Inversionista },
   publicación: { entidad: Publicacion },
   dispositivo: { entidad: Dispositivo },
+  cuenta: { entidad: Cuenta },
 };
 
 @Injectable()

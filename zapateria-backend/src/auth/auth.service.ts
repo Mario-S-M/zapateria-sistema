@@ -12,6 +12,7 @@ import { Usuario } from '../entities/usuario.entity';
 import { LoginDto } from '../dto/auth.dto';
 import { CorreoService } from '../correo/correo.service';
 import { CodigosService } from './codigos.service';
+import { CuentasService, SIN_ACCESO } from './cuentas.service';
 import { hashClave, hashToken, nuevoToken, verificarClave } from './cripto';
 import { Intentos } from './intentos';
 
@@ -31,6 +32,7 @@ export class AuthService {
     private readonly intentos: Intentos,
     private readonly codigos: CodigosService,
     private readonly correo: CorreoService,
+    private readonly cuentas: CuentasService,
   ) {}
 
   /** Dispositivo del token, o null si no existe, se revocó o venció. Renueva la vigencia. */
@@ -40,6 +42,11 @@ export class AuthService {
     });
     const ahora = new Date();
     if (!d || d.expira <= ahora) return null;
+    if (d.cuentaId) {
+      const cuenta = await this.cuentas.porId(d.cuentaId);
+      if (!cuenta?.activa) return null;
+      d.debeCambiar = cuenta.debeCambiar;
+    }
     if (ahora.getTime() - d.ultimoUso.getTime() > REFRESCO_MS) {
       d.ultimoUso = ahora;
       d.expira = new Date(ahora.getTime() + VIGENCIA_MS);
@@ -56,24 +63,42 @@ export class AuthService {
     this.intentos.revisar(`login:${ip}`);
     this.intentos.revisar('login:*', 50);
     const usuario = await this.usuario();
-    const claveBien = await verificarClave(dto.contrasena, usuario.claveHash);
-    if (!claveBien) {
-      this.anotarFallo(`login:${ip}`, 'inicio de sesión');
+    // Si el nombre tiene cuenta, entra con la suya; si no, con la compartida (si sigue permitida).
+    const cuenta = await this.cuentas.porNombre(dto.nombre);
+    const hash = cuenta
+      ? cuenta.activa && cuenta.contrasenaHash
+      : usuario.permiteCompartida && usuario.claveHash;
+    if (!hash || !(await verificarClave(dto.contrasena, hash))) {
+      this.anotarFallo(`login:${ip}`, `inicio de sesión (${dto.nombre})`);
       this.intentos.fallo('login:*');
-      throw new UnauthorizedException('Contraseña incorrecta');
+      // Mismo mensaje exista o no la cuenta.
+      throw new UnauthorizedException('Nombre o contraseña incorrectos');
     }
     this.intentos.exito(`login:${ip}`);
     // En el historial se ve quién y desde qué equipo.
-    const nombre = `${dto.nombre} · ${dto.dispositivo}`;
+    const nombre = `${cuenta?.nombre ?? dto.nombre} · ${dto.dispositivo}`;
     const plataforma = dto.plataforma ?? 'desconocida';
+    const cuentaId = cuenta?.id ?? null;
     const conocido = dto.confianza
       ? await this.equipoDeConfianza(dto.confianza)
       : null;
-    if (conocido) return this.reabrir(conocido, nombre, plataforma);
-    // Equipo nuevo: con correo configurado pide código.
-    if (this.codigos.activo())
-      return this.codigos.enviar(nombre, plataforma, ip);
-    return this.abrirSesion(nombre, plataforma);
+    // La confianza vale para quien la obtuvo, no para cualquiera que use el equipo.
+    if (conocido && (conocido.cuentaId ?? null) === cuentaId) {
+      const r = await this.reabrir(conocido, nombre, plataforma);
+      return { ...r, debeCambiar: cuenta?.debeCambiar ?? false };
+    }
+    // Equipo nuevo: con correo configurado pide código, al correo de la cuenta.
+    if (this.codigos.activo()) {
+      return this.codigos.enviar(
+        nombre,
+        plataforma,
+        ip,
+        'acceso',
+        cuenta ? { cuentaId: cuenta.id, correo: cuenta.correo } : undefined,
+      );
+    }
+    const r = await this.abrirSesion(nombre, plataforma, false, cuentaId);
+    return { ...r, debeCambiar: cuenta?.debeCambiar ?? false };
   }
 
   private async equipoDeConfianza(confianza: string) {
@@ -103,26 +128,49 @@ export class AuthService {
 
   async verificarCodigo(desafio: string, codigo: string) {
     const d = await this.codigos.verificar(desafio, codigo);
-    return this.abrirSesion(d.nombre, d.plataforma, true);
+    const cuenta = d.cuentaId ? await this.cuentas.porId(d.cuentaId) : null;
+    if (d.cuentaId && !cuenta?.activa) {
+      throw new ForbiddenException('La cuenta está desactivada');
+    }
+    const r = await this.abrirSesion(d.nombre, d.plataforma, true, d.cuentaId);
+    return { ...r, debeCambiar: cuenta?.debeCambiar ?? false };
   }
 
-  /** Envía un código al correo del dueño para cambiar una de las dos claves. */
-  async recuperar(cual: 'contrasena' | 'dueno', ip: string) {
+  /** Envía un código para cambiar una clave: la propia (a su correo) o las de la tienda. */
+  async recuperar(
+    cual: 'contrasena' | 'dueno' | 'cuenta',
+    ip: string,
+    nombre?: string,
+  ) {
     await this.usuario();
     if (!this.codigos.activo()) {
       throw new ServiceUnavailableException(
         'El correo no está configurado en el servidor',
       );
     }
-    return this.codigos.enviar(cual, '', ip, 'recuperar');
+    if (cual !== 'cuenta')
+      return this.codigos.enviar(cual, '', ip, 'recuperar');
+    const cuenta = await this.cuentas.porNombre(nombre ?? '');
+    if (!cuenta?.activa) {
+      throw new NotFoundException('No hay una cuenta activa con ese nombre');
+    }
+    return this.codigos.enviar(cual, '', ip, 'recuperar', {
+      cuentaId: cuenta.id,
+      correo: cuenta.correo,
+    });
   }
 
   async restablecer(desafio: string, codigo: string, claveNueva: string) {
-    const { nombre: cual } = await this.codigos.verificar(
+    const { nombre: cual, cuentaId } = await this.codigos.verificar(
       desafio,
       codigo,
       'recuperar',
     );
+    if (cuentaId) {
+      await this.cuentas.fijarContrasena(cuentaId, claveNueva);
+      await this.dispositivos.update({ cuentaId }, SIN_ACCESO);
+      return { ok: true };
+    }
     const u = await this.usuario();
     const otra = cual === 'dueno' ? u.claveHash : u.claveDuenoHash;
     if (await verificarClave(claveNueva, otra)) {
@@ -133,22 +181,17 @@ export class AuthService {
     const hash = await hashClave(claveNueva);
     await this.usuarios.update(
       u.id,
-      cual === 'dueno' ? { claveDuenoHash: hash } : { claveHash: hash },
+      // Recuperar la compartida también la vuelve a permitir: así nadie queda fuera.
+      cual === 'dueno'
+        ? { claveDuenoHash: hash }
+        : { claveHash: hash, permiteCompartida: true },
     );
     if (cual === 'dueno') {
       // La clave del dueño no abre sesiones: basta cerrar su área.
       await this.dispositivos.update({ activo: true }, { duenoHasta: null });
     } else {
       // Quien tuviera la contraseña vieja pierde sesiones y equipos recordados.
-      await this.dispositivos.update(
-        { id: Not(IsNull()) },
-        {
-          activo: false,
-          duenoHasta: null,
-          confianzaHash: null,
-          confianzaExpira: null,
-        },
-      );
+      await this.dispositivos.update({ cuentaId: IsNull() }, SIN_ACCESO);
     }
     void this.correo.aviso(
       cual === 'dueno'
@@ -170,7 +213,12 @@ export class AuthService {
     }
   }
 
-  async abrirSesion(nombre: string, plataforma: string, confiar = false) {
+  async abrirSesion(
+    nombre: string,
+    plataforma: string,
+    confiar = false,
+    cuentaId: string | null = null,
+  ) {
     const token = nuevoToken();
     const ahora = new Date();
     const confianza = confiar ? nuevoToken() : undefined;
@@ -178,6 +226,7 @@ export class AuthService {
       this.dispositivos.create({
         nombre,
         plataforma,
+        cuentaId,
         tokenHash: hashToken(token),
         ultimoUso: ahora,
         expira: new Date(ahora.getTime() + VIGENCIA_MS),
@@ -197,8 +246,37 @@ export class AuthService {
 
   /** Vuelve a pedir la contraseña antes de algo delicado (equipos sin huella). */
   async confirmar(contrasena: string, d: Dispositivo) {
-    await this.exigir(contrasena, (u) => u.claveHash, `confirmar:${d.id}`);
+    await this.exigirPropia(contrasena, d);
     return { ok: true };
+  }
+
+  async cambiarClave(actual: string, nueva: string, d: Dispositivo) {
+    if (!d.cuentaId) {
+      throw new ForbiddenException(
+        'La contraseña de la tienda se cambia con "¿Olvidaste una clave?"',
+      );
+    }
+    await this.exigirPropia(actual, d);
+    if (actual === nueva) {
+      throw new ForbiddenException('La contraseña nueva debe ser distinta');
+    }
+    await this.cuentas.fijarContrasena(d.cuentaId, nueva);
+    // Los demás equipos de la cuenta tienen que entrar con la nueva.
+    await this.dispositivos.update(
+      { cuentaId: d.cuentaId, id: Not(d.id) },
+      SIN_ACCESO,
+    );
+    return { ok: true };
+  }
+
+  /** Contraseña de quien tiene la sesión: la de su cuenta o la compartida. */
+  private async exigirPropia(contrasena: string, d: Dispositivo) {
+    const cuenta = d.cuentaId ? await this.cuentas.porId(d.cuentaId) : null;
+    await this.exigir(
+      contrasena,
+      (u) => (d.cuentaId ? (cuenta?.contrasenaHash ?? '') : u.claveHash),
+      `confirmar:${d.id}`,
+    );
   }
 
   async abrirDueno(claveDueno: string, d: Dispositivo) {
@@ -244,6 +322,8 @@ export class AuthService {
       nombre: d.nombre,
       plataforma: d.plataforma,
       activo: d.activo,
+      personal: !!d.cuentaId,
+      debeCambiar: d.debeCambiar ?? false,
       ultimoUso: d.ultimoUso,
       expira: d.expira,
     };

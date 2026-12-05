@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:zapateria_flutter/navigation/main_shell.dart';
 import 'package:zapateria_flutter/providers/auth_provider.dart';
 import 'package:zapateria_flutter/providers/theme_provider.dart';
+import 'package:zapateria_flutter/screens/cambiar_clave_screen.dart';
 import 'package:zapateria_flutter/screens/login_screen.dart';
 
 final _navegador = GlobalKey<NavigatorState>();
@@ -43,6 +44,7 @@ class _PuertaSesion extends StatelessWidget {
       EstadoSesion.cargando => const Scaffold(body: Center(child: CircularProgressIndicator())),
       EstadoSesion.sinSesion => const LoginScreen(),
       EstadoSesion.bloqueada => const BloqueoScreen(),
+      EstadoSesion.cambiarClave => const CambiarClaveScreen(obligatorio: true),
       EstadoSesion.activa => const MainShell(),
     };
   }

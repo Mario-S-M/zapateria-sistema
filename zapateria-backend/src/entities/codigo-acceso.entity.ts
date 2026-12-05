@@ -18,6 +18,9 @@ export class CodigoAcceso {
   @Column({ default: 'acceso' })
   proposito: string;
 
+  @Column({ type: 'varchar', nullable: true })
+  cuentaId: string | null;
+
   /** Nombre del equipo, o qué clave se va a cambiar. */
   @Column()
   nombre: string;

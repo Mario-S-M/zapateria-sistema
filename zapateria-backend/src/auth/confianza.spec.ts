@@ -26,7 +26,8 @@ async function preparar() {
   };
   const claveHash = await hashClave('clave1234');
   const usuarios = {
-    find: () => Promise.resolve([{ id: 'u', claveHash }]),
+    find: () =>
+      Promise.resolve([{ id: 'u', claveHash, permiteCompartida: true }]),
   };
 
   const codigos = {
@@ -42,6 +43,10 @@ async function preparar() {
     new Intentos(),
     codigos as never,
     { aviso: jest.fn() } as never,
+    {
+      porNombre: () => Promise.resolve(null),
+      porId: () => Promise.resolve(null),
+    } as never,
   );
   const login = (confianza?: string, contrasena = 'clave1234') =>
     s.login(
@@ -68,7 +73,7 @@ describe('equipo de confianza', () => {
     const t = await preparar();
     const { confianza } = await t.s.verificarCodigo('d', '123456');
     await expect(t.login(confianza, 'equivocada')).rejects.toThrow(
-      'incorrecta',
+      'incorrectos',
     );
   });
 

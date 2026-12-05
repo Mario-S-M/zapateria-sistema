@@ -74,6 +74,24 @@ describe('historial de movimientos', () => {
     expect(s).toContain('tienda');
   });
 
+  it('oculta cualquier campo de las peticiones de acceso', () => {
+    // Lo que mandan login, verificación, recuperación, cambio de clave y cuentas.
+    const cuerpo = {
+      contrasena: 'v1',
+      actual: 'v2',
+      nueva: 'v3',
+      claveNueva: 'v4',
+      claveDueno: 'v5',
+      codigo: 'v6',
+      desafio: 'v7',
+      confianza: 'v8',
+      codigoBarras: 'visible',
+    };
+    const s = JSON.stringify(sanitizar(cuerpo));
+    expect(s).not.toMatch(/v[1-8]"/);
+    expect(s).toContain('visible');
+  });
+
   it('guarda quién, antes y después', async () => {
     const c = correr(
       'PUT',

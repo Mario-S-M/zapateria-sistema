@@ -5,20 +5,22 @@ import '../services/auth_service.dart';
 import '../services/huella.dart';
 import '../utils/nombre_equipo.dart';
 
-enum EstadoSesion { cargando, sinSesion, bloqueada, activa }
+enum EstadoSesion { cargando, sinSesion, bloqueada, cambiarClave, activa }
 
 class AuthProvider extends ChangeNotifier {
   final _almacen = AlmacenSesion();
   EstadoSesion estado = EstadoSesion.cargando;
   DispositivoModel? dispositivo;
 
+  /// Quién está intentando entrar (para recordar su equipo).
+  String _quien = '';
+
   AuthProvider() {
     apiClient.alPerderSesion = _olvidar;
     _restaurar();
   }
 
-  static String get plataforma =>
-      kIsWeb ? 'web' : (defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android');
+  static String get plataforma => kIsWeb ? 'web' : (defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android');
 
   Future<void> _restaurar() async {
     final token = await _almacen.leer();
@@ -47,7 +49,7 @@ class AuthProvider extends ChangeNotifier {
     } on DioException catch (e) {
       if (e.response?.statusCode == 401) return;
     }
-    _cambiar(EstadoSesion.activa);
+    _cambiar(dispositivo?.debeCambiar == true ? EstadoSesion.cambiarClave : EstadoSesion.activa);
   }
 
   /// Devuelve el desafío si falta el código del correo; null si ya entró.
@@ -57,7 +59,7 @@ class AuthProvider extends ChangeNotifier {
       contrasena,
       await nombreDelEquipo(),
       plataforma,
-      await _almacen.leerConfianza(),
+      await _almacen.leerConfianza(_quien = nombre),
     );
     if (r.sesion != null) await _abrir(r.sesion!);
     return r.desafio;
@@ -70,7 +72,12 @@ class AuthProvider extends ChangeNotifier {
     apiClient.token = s.token;
     dispositivo = s.dispositivo;
     await _almacen.guardar(s.token);
-    if (s.confianza != null) await _almacen.guardarConfianza(s.confianza!);
+    if (s.confianza != null) await _almacen.guardarConfianza(_quien, s.confianza!);
+    _cambiar(s.debeCambiar ? EstadoSesion.cambiarClave : EstadoSesion.activa);
+  }
+
+  Future<void> cambiarClave(String actual, String nueva) async {
+    await authService.cambiarClave(actual, nueva);
     _cambiar(EstadoSesion.activa);
   }
 

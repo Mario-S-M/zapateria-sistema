@@ -22,8 +22,8 @@ export class CorreoService {
   }
 
   /** "ma***@dominio.com", para decir a dónde se envió sin revelar la dirección. */
-  destinoOculto(): string {
-    const [usuario, dominio] = (process.env.CORREO_DUENO ?? '').split('@');
+  destinoOculto(correo = process.env.CORREO_DUENO ?? ''): string {
+    const [usuario, dominio] = correo.split('@');
     return dominio ? `${usuario.slice(0, 2)}***@${dominio}` : '';
   }
 

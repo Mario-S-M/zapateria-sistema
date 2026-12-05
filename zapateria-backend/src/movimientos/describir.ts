@@ -35,6 +35,8 @@ const ESPECIALES: Record<string, string> = {
   confirmar: 'confirmar identidad',
   verificar: 'verificar código',
   recuperar: 'pedir recuperación',
+  'cambiar-clave': 'cambiar contraseña',
+  compartida: 'cambiar acceso compartido',
   restablecer: 'cambiar clave',
   ticket: 'enviar ticket',
   resumen: 'enviar resumen',
@@ -60,9 +62,11 @@ export function describir(metodo: string, ruta: string): Descripcion {
   const recursoId = partes.find((p) => esId(p)) ?? null;
   const especial = [...partes].reverse().find((p) => ESPECIALES[p]);
   const recurso =
-    base === 'auth' && partes[1] === 'dispositivos'
-      ? 'dispositivo'
-      : (NOMBRES[base] ?? base);
+    base === 'auth' && partes[1] === 'cuentas'
+      ? 'cuenta'
+      : base === 'auth' && partes[1] === 'dispositivos'
+        ? 'dispositivo'
+        : (NOMBRES[base] ?? base);
   return {
     recurso,
     accion: especial ? ESPECIALES[especial] : (VERBOS[metodo] ?? metodo),

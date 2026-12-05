@@ -13,9 +13,13 @@ class AlmacenSesion {
   /// Marca de equipo ya validado. No se borra al cerrar sesión.
   static const _llaveConfianza = 'equipo_confianza';
 
-  Future<String?> leerConfianza() => _leer(_llaveConfianza);
+  /// Una por persona: en la computadora de la caja entran varias.
+  static String _confianzaDe(String nombre) => '$_llaveConfianza:${nombre.trim().toLowerCase()}';
 
-  Future<void> guardarConfianza(String valor) => _guardar(_llaveConfianza, valor);
+  Future<String?> leerConfianza(String nombre) async =>
+      await _leer(_confianzaDe(nombre)) ?? await _leer(_llaveConfianza);
+
+  Future<void> guardarConfianza(String nombre, String valor) => _guardar(_confianzaDe(nombre), valor);
 
   Future<String?> leer() => _leer(_llave);
 
@@ -47,15 +51,37 @@ class DispositivoModel {
   final String nombre;
   final String plataforma;
   final DateTime? ultimoUso;
+
   /// Falso: sin sesión abierta, pero entraría sin código.
   final bool activo;
+
+  /// Entró con cuenta personal (no con la contraseña de la tienda).
+  final bool personal;
+  final bool debeCambiar;
 
   DispositivoModel.fromJson(Map<String, dynamic> j)
       : id = j['id'] as String,
         nombre = j['nombre'] as String,
         plataforma = j['plataforma'] as String? ?? '',
         activo = j['activo'] as bool? ?? true,
+        personal = j['personal'] as bool? ?? false,
+        debeCambiar = j['debeCambiar'] as bool? ?? false,
         ultimoUso = DateTime.tryParse(j['ultimoUso']?.toString() ?? '')?.toLocal();
+}
+
+class CuentaModel {
+  final String id;
+  final String nombre;
+  final String correo;
+  final bool activa;
+  final bool debeCambiar;
+
+  CuentaModel.fromJson(Map<String, dynamic> j)
+      : id = j['id'] as String,
+        nombre = j['nombre'] as String,
+        correo = j['correo'] as String,
+        activa = j['activa'] as bool,
+        debeCambiar = j['debeCambiar'] as bool;
 }
 
 class MovimientoModel {
@@ -79,7 +105,7 @@ class MovimientoModel {
         datos = j['datos'];
 }
 
-typedef Sesion = ({String token, String? confianza, DispositivoModel dispositivo});
+typedef Sesion = ({String token, String? confianza, bool debeCambiar, DispositivoModel dispositivo});
 
 /// Código enviado al correo del dueño para dar de alta este equipo.
 typedef Desafio = ({String id, String correo});
@@ -114,11 +140,37 @@ class AuthService {
   Sesion _sesion(dynamic d) => (
         token: d['token'] as String,
         confianza: d['confianza'] as String?,
+        debeCambiar: d['debeCambiar'] as bool? ?? false,
         dispositivo: DispositivoModel.fromJson(d['dispositivo'] as Map<String, dynamic>),
       );
 
-  Future<Desafio> recuperar(String cual) async {
-    final r = await _dio.post('/auth/recuperar', data: {'cual': cual});
+  Future<({bool permiteCompartida, List<CuentaModel> cuentas})> cuentas() async {
+    final r = await _dio.get('/auth/cuentas');
+    return (
+      permiteCompartida: r.data['permiteCompartida'] as bool,
+      cuentas: [for (final j in r.data['cuentas'] as List) CuentaModel.fromJson(j as Map<String, dynamic>)],
+    );
+  }
+
+  Future<void> crearCuenta(String nombre, String correo, String contrasena, bool debeCambiar) =>
+      _dio.post('/auth/cuentas',
+          data: {'nombre': nombre, 'correo': correo, 'contrasena': contrasena, 'debeCambiar': debeCambiar});
+
+  Future<void> actualizarCuenta(String id, {String? correo, String? contrasena, bool? debeCambiar, bool? activa}) =>
+      _dio.put('/auth/cuentas/$id', data: {
+        if (correo != null) 'correo': correo,
+        if (contrasena != null) 'contrasena': contrasena,
+        if (contrasena != null && debeCambiar != null) 'debeCambiar': debeCambiar,
+        if (activa != null) 'activa': activa,
+      });
+
+  Future<void> permitirCompartida(bool permitir) => _dio.put('/auth/compartida', data: {'permitir': permitir});
+
+  Future<void> cambiarClave(String actual, String nueva) =>
+      _dio.post('/auth/cambiar-clave', data: {'actual': actual, 'nueva': nueva});
+
+  Future<Desafio> recuperar(String cual, [String? nombre]) async {
+    final r = await _dio.post('/auth/recuperar', data: {'cual': cual, if (nombre != null) 'nombre': nombre});
     return (id: r.data['desafio'] as String, correo: r.data['correo'] as String);
   }
 

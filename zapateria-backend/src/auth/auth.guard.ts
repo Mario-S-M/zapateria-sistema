@@ -9,6 +9,7 @@ import { Reflector } from '@nestjs/core';
 import {
   ES_PUBLICO,
   EXIGE_SESION,
+  PERMITE_CAMBIO,
   ipDe,
   PeticionConSesion,
   SOLO_DUENO,
@@ -51,6 +52,13 @@ export class AuthGuard implements CanActivate {
     )?.[1];
     if (token) req.dispositivo = (await this.auth.sesionDe(token)) ?? undefined;
     if (publico) return true;
+    if (
+      req.dispositivo?.debeCambiar &&
+      !this.reflector.getAllAndOverride<boolean>(PERMITE_CAMBIO, marcas)
+    ) {
+      await this.anotarRechazo(req, 403, 'Falta cambiar la contraseña');
+      throw new ForbiddenException('Primero cambia tu contraseña');
+    }
 
     if (!req.dispositivo) {
       // Un token inválido siempre se rechaza: así un equipo revocado vuelve al login.
