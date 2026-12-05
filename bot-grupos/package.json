@@ -1,0 +1,12 @@
+{
+  "name": "bot-grupos",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node bot.mjs",
+    "test": "node --test elegir.test.mjs"
+  },
+  "dependencies": {
+    "playwright": "^1.56.0"
+  }
+}
