@@ -10,10 +10,21 @@ class AlmacenSesion {
   static const _llave = 'sesion_token';
   static const _seguro = FlutterSecureStorage();
 
-  Future<String?> leer() async {
-    if (kIsWeb) return (await SharedPreferences.getInstance()).getString(_llave);
+  /// Marca de equipo ya validado. No se borra al cerrar sesión.
+  static const _llaveConfianza = 'equipo_confianza';
+
+  Future<String?> leerConfianza() => _leer(_llaveConfianza);
+
+  Future<void> guardarConfianza(String valor) => _guardar(_llaveConfianza, valor);
+
+  Future<String?> leer() => _leer(_llave);
+
+  Future<void> guardar(String? token) => _guardar(_llave, token);
+
+  Future<String?> _leer(String llave) async {
+    if (kIsWeb) return (await SharedPreferences.getInstance()).getString(llave);
     try {
-      return await _seguro.read(key: _llave);
+      return await _seguro.read(key: llave);
     } catch (_) {
       // Tras restaurar el teléfono el almacén puede quedar ilegible: se pide entrar de nuevo.
       await _seguro.deleteAll();
@@ -21,13 +32,13 @@ class AlmacenSesion {
     }
   }
 
-  Future<void> guardar(String? token) async {
+  Future<void> _guardar(String llave, String? valor) async {
     if (kIsWeb) {
       final p = await SharedPreferences.getInstance();
-      token == null ? await p.remove(_llave) : await p.setString(_llave, token);
+      valor == null ? await p.remove(llave) : await p.setString(llave, valor);
       return;
     }
-    token == null ? await _seguro.delete(key: _llave) : await _seguro.write(key: _llave, value: token);
+    valor == null ? await _seguro.delete(key: llave) : await _seguro.write(key: llave, value: valor);
   }
 }
 
@@ -36,11 +47,14 @@ class DispositivoModel {
   final String nombre;
   final String plataforma;
   final DateTime? ultimoUso;
+  /// Falso: sin sesión abierta, pero entraría sin código.
+  final bool activo;
 
   DispositivoModel.fromJson(Map<String, dynamic> j)
       : id = j['id'] as String,
         nombre = j['nombre'] as String,
         plataforma = j['plataforma'] as String? ?? '',
+        activo = j['activo'] as bool? ?? true,
         ultimoUso = DateTime.tryParse(j['ultimoUso']?.toString() ?? '')?.toLocal();
 }
 
@@ -65,7 +79,7 @@ class MovimientoModel {
         datos = j['datos'];
 }
 
-typedef Sesion = ({String token, DispositivoModel dispositivo});
+typedef Sesion = ({String token, String? confianza, DispositivoModel dispositivo});
 
 /// Código enviado al correo del dueño para dar de alta este equipo.
 typedef Desafio = ({String id, String correo});
@@ -79,12 +93,14 @@ class AuthService {
     String contrasena,
     String equipo,
     String plataforma,
+    String? confianza,
   ) async {
     final r = await _dio.post('/auth/login', data: {
       'nombre': nombre,
       'contrasena': contrasena,
       'dispositivo': equipo,
       'plataforma': plataforma,
+      if (confianza != null) 'confianza': confianza,
     });
     if (r.data['requiereCodigo'] == true) {
       return (sesion: null, desafio: (id: r.data['desafio'] as String, correo: r.data['correo'] as String));
@@ -97,6 +113,7 @@ class AuthService {
 
   Sesion _sesion(dynamic d) => (
         token: d['token'] as String,
+        confianza: d['confianza'] as String?,
         dispositivo: DispositivoModel.fromJson(d['dispositivo'] as Map<String, dynamic>),
       );
 

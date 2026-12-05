@@ -52,7 +52,13 @@ class AuthProvider extends ChangeNotifier {
 
   /// Devuelve el desafío si falta el código del correo; null si ya entró.
   Future<Desafio?> iniciarSesion(String nombre, String contrasena) async {
-    final r = await authService.login(nombre, contrasena, await nombreDelEquipo(), plataforma);
+    final r = await authService.login(
+      nombre,
+      contrasena,
+      await nombreDelEquipo(),
+      plataforma,
+      await _almacen.leerConfianza(),
+    );
     if (r.sesion != null) await _abrir(r.sesion!);
     return r.desafio;
   }
@@ -64,6 +70,7 @@ class AuthProvider extends ChangeNotifier {
     apiClient.token = s.token;
     dispositivo = s.dispositivo;
     await _almacen.guardar(s.token);
+    if (s.confianza != null) await _almacen.guardarConfianza(s.confianza!);
     _cambiar(EstadoSesion.activa);
   }
 

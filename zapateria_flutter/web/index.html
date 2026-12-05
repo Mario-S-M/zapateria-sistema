@@ -57,6 +57,47 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
+  <script>
+    // Touch ID / Windows Hello para abrir la sesión guardada en este navegador (WebAuthn).
+    // Es un candado local: quien verifica la huella es el equipo, igual que en la app Android.
+    window.zapateriaBiometria = (() => {
+      const LLAVE = 'zapateria_biometria';
+      const azar = () => crypto.getRandomValues(new Uint8Array(32));
+      const aTexto = (b) => btoa(String.fromCharCode(...new Uint8Array(b)));
+      const aBytes = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
+      return {
+        posible: async () => !!(window.isSecureContext && window.PublicKeyCredential &&
+          await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()),
+        activada: () => !!localStorage.getItem(LLAVE),
+        activar: async () => {
+          try {
+            const c = await navigator.credentials.create({ publicKey: {
+              challenge: azar(),
+              rp: { name: 'Zapatería La Prodigiosa' },
+              user: { id: azar(), name: 'tienda', displayName: 'Zapatería La Prodigiosa' },
+              pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+              authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
+              timeout: 60000,
+            } });
+            localStorage.setItem(LLAVE, aTexto(c.rawId));
+            return true;
+          } catch (e) { return false; }
+        },
+        verificar: async () => {
+          try {
+            await navigator.credentials.get({ publicKey: {
+              challenge: azar(),
+              allowCredentials: [{ type: 'public-key', id: aBytes(localStorage.getItem(LLAVE)) }],
+              userVerification: 'required',
+              timeout: 60000,
+            } });
+            return true;
+          } catch (e) { return false; }
+        },
+        desactivar: () => localStorage.removeItem(LLAVE),
+      };
+    })();
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

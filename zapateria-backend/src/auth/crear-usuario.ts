@@ -81,7 +81,7 @@ async function main() {
   if (existente) {
     await datos
       .getRepository(Dispositivo)
-      .update({ activo: true }, { activo: false });
+      .update({}, { activo: false, confianzaHash: null });
   }
   await datos.destroy();
   console.log(

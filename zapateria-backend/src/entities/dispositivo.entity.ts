@@ -30,6 +30,13 @@ export class Dispositivo {
   @Column({ type: 'timestamptz' })
   expira: Date;
 
+  /** Equipo ya validado con código: con la contraseña entra sin pedirlo otra vez. */
+  @Column({ type: 'varchar', nullable: true })
+  confianzaHash: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  confianzaExpira: Date | null;
+
   /** Hasta cuándo está abierta el área del dueño en este dispositivo. */
   @Column({ type: 'timestamptz', nullable: true })
   duenoHasta: Date | null;

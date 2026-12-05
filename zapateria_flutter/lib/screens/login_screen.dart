@@ -1,3 +1,4 @@
+import 'package:zapateria_flutter/components/campo_clave.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -21,7 +22,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final _contrasena = TextEditingController();
   final _nombre = TextEditingController();
   bool _entrando = false;
-  bool _ver = false;
   String? _error;
   Desafio? _desafio;
   final _codigo = TextEditingController();
@@ -105,22 +105,13 @@ class _LoginScreenState extends State<LoginScreen> {
                             validator: validarNombre,
                           ),
                           const SizedBox(height: 12),
-                          TextFormField(
+                          CampoClave(
                             controller: _contrasena,
-                            obscureText: !_ver,
+                            etiqueta: 'Contraseña',
+                            icono: Icons.key_outlined,
                             autofillHints: const [AutofillHints.password],
-                            inputFormatters: [LengthLimitingTextInputFormatter(200)],
-                            onFieldSubmitted: (_) => _entrar(),
-                            decoration: InputDecoration(
-                              labelText: 'Contraseña',
-                              prefixIcon: const Icon(Icons.key_outlined),
-                              suffixIcon: IconButton(
-                                tooltip: _ver ? 'Ocultar' : 'Mostrar',
-                                icon: Icon(_ver ? Icons.visibility_off : Icons.visibility),
-                                onPressed: () => setState(() => _ver = !_ver),
-                              ),
-                            ),
                             validator: validarContrasena,
+                            onSubmitted: (_) => _entrar(),
                           ),
                         ] else ...[
                           Text(

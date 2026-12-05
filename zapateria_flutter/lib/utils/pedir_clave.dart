@@ -1,3 +1,4 @@
+import 'package:zapateria_flutter/components/campo_clave.dart';
 import 'package:flutter/material.dart';
 import 'package:zapateria_flutter/utils/error_utils.dart';
 
@@ -59,11 +60,11 @@ class _DialogoClaveState extends State<_DialogoClave> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Text(widget.titulo),
-      content: TextField(
+      content: CampoClave(
         controller: _clave,
+        etiqueta: widget.etiqueta,
+        error: _error,
         autofocus: true,
-        obscureText: true,
-        decoration: InputDecoration(labelText: widget.etiqueta, errorText: _error, errorMaxLines: 3),
         onSubmitted: (_) => _aceptar(),
       ),
       actions: [

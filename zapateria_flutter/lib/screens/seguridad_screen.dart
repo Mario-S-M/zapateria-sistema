@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:zapateria_flutter/components/neo_style.dart';
 import 'package:zapateria_flutter/providers/auth_provider.dart';
 import 'package:zapateria_flutter/services/auth_service.dart';
+import 'package:zapateria_flutter/services/huella.dart';
 import 'package:zapateria_flutter/utils/error_utils.dart';
 import 'package:zapateria_flutter/utils/pedir_clave.dart';
 
@@ -41,6 +42,7 @@ class SeguridadScreen extends StatelessWidget {
                   trailing: TextButton(onPressed: auth.cerrarSesion, child: const Text('Cerrar sesión')),
                 ),
               ),
+              const _BiometriaWebTarjeta(),
               NeoCard(
                 padding: EdgeInsets.zero,
                 child: ListTile(
@@ -55,6 +57,53 @@ class SeguridadScreen extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Activa Touch ID (o similar) para abrir y confirmar en este navegador.
+class _BiometriaWebTarjeta extends StatefulWidget {
+  const _BiometriaWebTarjeta();
+
+  @override
+  State<_BiometriaWebTarjeta> createState() => _BiometriaWebTarjetaState();
+}
+
+class _BiometriaWebTarjetaState extends State<_BiometriaWebTarjeta> {
+  late final Future<bool> _posible = huella.sePuedeActivarEnWeb();
+
+  Future<void> _cambiar(bool activar) async {
+    // Quien lo cambia demuestra que conoce la contraseña.
+    final ok = await pedirClave(context,
+        titulo: activar ? 'Activar huella' : 'Quitar huella',
+        etiqueta: 'Contraseña de la tienda',
+        validar: authService.confirmar);
+    if (!ok || !mounted) return;
+    if (!activar) {
+      huella.desactivarEnWeb();
+    } else if (!await huella.activarEnWeb() && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No se activó la huella')));
+    }
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<bool>(
+      future: _posible,
+      builder: (_, s) => s.data != true
+          ? const SizedBox.shrink()
+          : NeoCard(
+              padding: EdgeInsets.zero,
+              margin: const EdgeInsets.only(bottom: 12),
+              child: SwitchListTile(
+                secondary: const Icon(Icons.fingerprint),
+                title: const Text('Huella / Touch ID en este navegador'),
+                subtitle: const Text('Para entrar y confirmar acciones delicadas'),
+                value: huella.activadaEnWeb,
+                onChanged: _cambiar,
+              ),
+            ),
     );
   }
 }
@@ -261,7 +310,7 @@ class _DispositivosState extends State<_Dispositivos> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Quitar dispositivo'),
-        content: Text('"${d.nombre}" tendrá que volver a iniciar sesión.'),
+        content: Text('"${d.nombre}" tendrá que volver a iniciar sesión y se le pedirá código.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
           ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Quitar')),
@@ -309,7 +358,10 @@ class _DispositivosState extends State<_Dispositivos> {
             child: ListTile(
               leading: Icon(d.plataforma == 'web' ? Icons.computer : d.plataforma == 'conector' ? Icons.smart_toy : Icons.smartphone),
               title: Text(d.id == actual ? '${d.nombre} (este)' : d.nombre),
-              subtitle: Text(d.ultimoUso == null ? '' : 'Último uso ${DateFormat('dd/MM h:mm a').format(d.ultimoUso!)}'),
+              subtitle: Text([
+                if (d.ultimoUso != null) 'Último uso ${DateFormat('dd/MM h:mm a').format(d.ultimoUso!)}',
+                if (!d.activo) 'Sesión cerrada, entra sin código',
+              ].join(' · ')),
               trailing: d.id == actual
                   ? null
                   : IconButton(tooltip: 'Quitar', icon: const Icon(Icons.logout), onPressed: () => _quitar(d)),

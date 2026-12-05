@@ -33,6 +33,12 @@ export class LoginDto {
   @IsOptional()
   @IsIn(['android', 'ios', 'web', 'conector', 'desconocida'])
   plataforma?: string;
+
+  /** Lo recibe un equipo al validarse con código. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  confianza?: string;
 }
 
 export class ConfirmarDto {

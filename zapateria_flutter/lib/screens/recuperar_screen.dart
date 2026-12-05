@@ -1,3 +1,4 @@
+import 'package:zapateria_flutter/components/campo_clave.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:zapateria_flutter/services/auth_service.dart';
@@ -94,18 +95,16 @@ class _RecuperarScreenState extends State<RecuperarScreen> {
                       validator: validarCodigo,
                     ),
                     const SizedBox(height: 12),
-                    TextFormField(
+                    CampoClave(
                       controller: _nueva,
-                      obscureText: true,
-                      decoration:
-                          const InputDecoration(labelText: 'Clave nueva', helperText: 'Mínimo 8, con letras y números'),
+                      etiqueta: 'Clave nueva',
+                      ayuda: 'Mínimo 8, con letras y números',
                       validator: validarClaveNueva,
                     ),
                     const SizedBox(height: 12),
-                    TextFormField(
+                    CampoClave(
                       controller: _repetida,
-                      obscureText: true,
-                      decoration: const InputDecoration(labelText: 'Repite la clave nueva'),
+                      etiqueta: 'Repite la clave nueva',
                       validator: (v) => v == _nueva.text ? null : 'No coinciden',
                     ),
                     TextButton(

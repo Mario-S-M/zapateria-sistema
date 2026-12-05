@@ -6,7 +6,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Not, Repository } from 'typeorm';
 import { Dispositivo } from '../entities/dispositivo.entity';
 import { Usuario } from '../entities/usuario.entity';
 import { LoginDto } from '../dto/auth.dto';
@@ -18,6 +18,8 @@ import { Intentos } from './intentos';
 const DIA = 24 * 60 * 60 * 1000;
 export const VIGENCIA_MS = 90 * DIA;
 export const DUENO_MS = 10 * 60 * 1000;
+/** Un equipo validado se recuerda mientras se use al menos cada seis meses. */
+export const CONFIANZA_MS = 180 * DIA;
 const REFRESCO_MS = 5 * 60 * 1000;
 
 @Injectable()
@@ -64,15 +66,44 @@ export class AuthService {
     // En el historial se ve quién y desde qué equipo.
     const nombre = `${dto.nombre} · ${dto.dispositivo}`;
     const plataforma = dto.plataforma ?? 'desconocida';
-    // Cada inicio con contraseña es un equipo nuevo: con correo configurado pide código.
+    const conocido = dto.confianza
+      ? await this.equipoDeConfianza(dto.confianza)
+      : null;
+    if (conocido) return this.reabrir(conocido, nombre, plataforma);
+    // Equipo nuevo: con correo configurado pide código.
     if (this.codigos.activo())
       return this.codigos.enviar(nombre, plataforma, ip);
     return this.abrirSesion(nombre, plataforma);
   }
 
+  private async equipoDeConfianza(confianza: string) {
+    const d = await this.dispositivos.findOne({
+      where: { confianzaHash: hashToken(confianza) },
+    });
+    return d?.confianzaExpira && d.confianzaExpira > new Date() ? d : null;
+  }
+
+  /** Mismo equipo ya validado: sesión nueva, sin código ni aviso. */
+  private async reabrir(d: Dispositivo, nombre: string, plataforma: string) {
+    const token = nuevoToken();
+    const ahora = new Date();
+    Object.assign(d, {
+      nombre,
+      plataforma,
+      tokenHash: hashToken(token),
+      activo: true,
+      duenoHasta: null,
+      ultimoUso: ahora,
+      expira: new Date(ahora.getTime() + VIGENCIA_MS),
+      confianzaExpira: new Date(ahora.getTime() + CONFIANZA_MS),
+    });
+    await this.dispositivos.save(d);
+    return { token, dispositivo: this.vista(d) };
+  }
+
   async verificarCodigo(desafio: string, codigo: string) {
     const d = await this.codigos.verificar(desafio, codigo);
-    return this.abrirSesion(d.nombre, d.plataforma);
+    return this.abrirSesion(d.nombre, d.plataforma, true);
   }
 
   /** Envía un código al correo del dueño para cambiar una de las dos claves. */
@@ -104,16 +135,28 @@ export class AuthService {
       u.id,
       cual === 'dueno' ? { claveDuenoHash: hash } : { claveHash: hash },
     );
-    // Quien tuviera la clave vieja pierde sus sesiones.
-    await this.dispositivos.update(
-      { activo: true },
-      { activo: false, duenoHasta: null },
-    );
+    if (cual === 'dueno') {
+      // La clave del dueño no abre sesiones: basta cerrar su área.
+      await this.dispositivos.update({ activo: true }, { duenoHasta: null });
+    } else {
+      // Quien tuviera la contraseña vieja pierde sesiones y equipos recordados.
+      await this.dispositivos.update(
+        { id: Not(IsNull()) },
+        {
+          activo: false,
+          duenoHasta: null,
+          confianzaHash: null,
+          confianzaExpira: null,
+        },
+      );
+    }
     void this.correo.aviso(
       cual === 'dueno'
         ? 'Se cambió la clave del dueño'
         : 'Se cambió la contraseña de la tienda',
-      'Todos los dispositivos deben volver a iniciar sesión.',
+      cual === 'dueno'
+        ? 'El área del dueño se cerró en todos los dispositivos.'
+        : 'Todos los dispositivos deben volver a iniciar sesión y pedirán código.',
     );
     return { ok: true };
   }
@@ -127,9 +170,10 @@ export class AuthService {
     }
   }
 
-  async abrirSesion(nombre: string, plataforma: string) {
+  async abrirSesion(nombre: string, plataforma: string, confiar = false) {
     const token = nuevoToken();
     const ahora = new Date();
+    const confianza = confiar ? nuevoToken() : undefined;
     const d = await this.dispositivos.save(
       this.dispositivos.create({
         nombre,
@@ -138,13 +182,17 @@ export class AuthService {
         ultimoUso: ahora,
         expira: new Date(ahora.getTime() + VIGENCIA_MS),
         duenoHasta: null,
+        confianzaHash: confianza ? hashToken(confianza) : null,
+        confianzaExpira: confianza
+          ? new Date(ahora.getTime() + CONFIANZA_MS)
+          : null,
       }),
     );
     void this.correo.aviso(
       'Dispositivo nuevo en la tienda',
       `Entró "${nombre}" (${plataforma}). Si no lo reconoces, quítalo en Seguridad → Área del dueño.`,
     );
-    return { token, dispositivo: this.vista(d) };
+    return { token, confianza, dispositivo: this.vista(d) };
   }
 
   /** Vuelve a pedir la contraseña antes de algo delicado (equipos sin huella). */
@@ -169,9 +217,10 @@ export class AuthService {
     return { ok: true };
   }
 
+  /** Sesiones abiertas y equipos que aún entrarían sin código. */
   async listar() {
     const lista = await this.dispositivos.find({
-      where: { activo: true },
+      where: [{ activo: true }, { confianzaHash: Not(IsNull()) }],
       order: { ultimoUso: 'DESC' },
     });
     return lista.map((d) => this.vista(d));
@@ -180,7 +229,12 @@ export class AuthService {
   async revocar(id: string) {
     const d = await this.dispositivos.findOne({ where: { id } });
     if (!d) throw new NotFoundException('Dispositivo no encontrado');
-    await this.dispositivos.update(id, { activo: false, duenoHasta: null });
+    await this.dispositivos.update(id, {
+      activo: false,
+      duenoHasta: null,
+      confianzaHash: null,
+      confianzaExpira: null,
+    });
     return { ok: true, nombre: d.nombre };
   }
 
@@ -189,6 +243,7 @@ export class AuthService {
       id: d.id,
       nombre: d.nombre,
       plataforma: d.plataforma,
+      activo: d.activo,
       ultimoUso: d.ultimoUso,
       expira: d.expira,
     };
