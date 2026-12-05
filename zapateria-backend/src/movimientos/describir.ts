@@ -18,6 +18,7 @@ const NOMBRES: Record<string, string> = {
   upload: 'foto',
   auth: 'sesión',
   agente: 'asesor',
+  correo: 'correo',
 };
 
 const ESPECIALES: Record<string, string> = {
@@ -33,6 +34,10 @@ const ESPECIALES: Record<string, string> = {
   logout: 'cerrar sesión',
   confirmar: 'confirmar identidad',
   verificar: 'verificar código',
+  recuperar: 'pedir recuperación',
+  restablecer: 'cambiar clave',
+  ticket: 'enviar ticket',
+  resumen: 'enviar resumen',
   dueno: 'abrir área del dueño',
   conector: 'crear acceso de conector',
   sesion: 'iniciar conversación',

@@ -10,8 +10,9 @@ import { Repository } from 'typeorm';
 import { Dispositivo } from '../entities/dispositivo.entity';
 import { Usuario } from '../entities/usuario.entity';
 import { LoginDto } from '../dto/auth.dto';
+import { CorreoService } from '../correo/correo.service';
 import { CodigosService } from './codigos.service';
-import { hashToken, nuevoToken, verificarClave } from './cripto';
+import { hashClave, hashToken, nuevoToken, verificarClave } from './cripto';
 import { Intentos } from './intentos';
 
 const DIA = 24 * 60 * 60 * 1000;
@@ -27,6 +28,7 @@ export class AuthService {
     private dispositivos: Repository<Dispositivo>,
     private readonly intentos: Intentos,
     private readonly codigos: CodigosService,
+    private readonly correo: CorreoService,
   ) {}
 
   /** Dispositivo del token, o null si no existe, se revocó o venció. Renueva la vigencia. */
@@ -54,7 +56,7 @@ export class AuthService {
     const usuario = await this.usuario();
     const claveBien = await verificarClave(dto.contrasena, usuario.claveHash);
     if (!claveBien || dto.usuario.trim().toLowerCase() !== usuario.usuario) {
-      this.intentos.fallo(`login:${ip}`);
+      this.anotarFallo(`login:${ip}`, 'inicio de sesión');
       this.intentos.fallo('login:*');
       throw new UnauthorizedException('Usuario o contraseña incorrectos');
     }
@@ -72,6 +74,58 @@ export class AuthService {
     return this.abrirSesion(d.nombre, d.plataforma);
   }
 
+  /** Envía un código al correo del dueño para cambiar una de las dos claves. */
+  async recuperar(cual: 'contrasena' | 'dueno', ip: string) {
+    await this.usuario();
+    if (!this.codigos.activo()) {
+      throw new ServiceUnavailableException(
+        'El correo no está configurado en el servidor',
+      );
+    }
+    return this.codigos.enviar(cual, '', ip, 'recuperar');
+  }
+
+  async restablecer(desafio: string, codigo: string, claveNueva: string) {
+    const { nombre: cual } = await this.codigos.verificar(
+      desafio,
+      codigo,
+      'recuperar',
+    );
+    const u = await this.usuario();
+    const otra = cual === 'dueno' ? u.claveHash : u.claveDuenoHash;
+    if (await verificarClave(claveNueva, otra)) {
+      throw new ForbiddenException(
+        'La contraseña y la clave del dueño deben ser distintas. Pide un código nuevo.',
+      );
+    }
+    const hash = await hashClave(claveNueva);
+    await this.usuarios.update(
+      u.id,
+      cual === 'dueno' ? { claveDuenoHash: hash } : { claveHash: hash },
+    );
+    // Quien tuviera la clave vieja pierde sus sesiones.
+    await this.dispositivos.update(
+      { activo: true },
+      { activo: false, duenoHasta: null },
+    );
+    void this.correo.aviso(
+      cual === 'dueno'
+        ? 'Se cambió la clave del dueño'
+        : 'Se cambió la contraseña de la tienda',
+      'Todos los dispositivos deben volver a iniciar sesión.',
+    );
+    return { ok: true, usuario: u.usuario };
+  }
+
+  private anotarFallo(llave: string, donde: string) {
+    if (this.intentos.fallo(llave) === 5) {
+      void this.correo.aviso(
+        'Acceso bloqueado por intentos fallidos',
+        `5 claves equivocadas en: ${donde}. Se bloqueó 15 minutos.`,
+      );
+    }
+  }
+
   async abrirSesion(nombre: string, plataforma: string) {
     const token = nuevoToken();
     const ahora = new Date();
@@ -84,6 +138,10 @@ export class AuthService {
         expira: new Date(ahora.getTime() + VIGENCIA_MS),
         duenoHasta: null,
       }),
+    );
+    void this.correo.aviso(
+      'Dispositivo nuevo en la tienda',
+      `Entró "${nombre}" (${plataforma}). Si no lo reconoces, quítalo en Seguridad → Área del dueño.`,
     );
     return { token, dispositivo: this.vista(d) };
   }
@@ -98,6 +156,10 @@ export class AuthService {
     await this.exigir(claveDueno, (u) => u.claveDuenoHash, `dueno:${d.id}`);
     const hasta = new Date(Date.now() + DUENO_MS);
     await this.dispositivos.update(d.id, { duenoHasta: hasta });
+    void this.correo.aviso(
+      'Se abrió el área del dueño',
+      `Desde el dispositivo "${d.nombre}".`,
+    );
     return { hasta };
   }
 
@@ -139,7 +201,10 @@ export class AuthService {
   ) {
     this.intentos.revisar(llave);
     if (!(await verificarClave(clave, campo(await this.usuario())))) {
-      this.intentos.fallo(llave);
+      this.anotarFallo(
+        llave,
+        llave.startsWith('dueno') ? 'área del dueño' : 'confirmación',
+      );
       throw new ForbiddenException('Clave incorrecta');
     }
     this.intentos.exito(llave);

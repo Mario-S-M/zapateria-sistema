@@ -32,6 +32,7 @@ import { Usuario } from './entities/usuario.entity';
 import { Dispositivo } from './entities/dispositivo.entity';
 import { Movimiento } from './entities/movimiento.entity';
 import { CodigoAcceso } from './entities/codigo-acceso.entity';
+import { EnviosModule } from './correo/envios.module';
 import { AuthModule } from './auth/auth.module';
 import { MovimientosModule } from './movimientos/movimientos.module';
 import { PublicacionModule } from './publicacion/publicacion.module';
@@ -92,6 +93,7 @@ import { PublicacionModule } from './publicacion/publicacion.module';
     PublicacionModule,
     MovimientosModule,
     AuthModule,
+    EnviosModule,
   ],
   controllers: [AppController],
   providers: [AppService],

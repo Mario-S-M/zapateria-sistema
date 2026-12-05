@@ -6,7 +6,13 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { ES_PUBLICO, ipDe, PeticionConSesion, SOLO_DUENO } from './decoradores';
+import {
+  ES_PUBLICO,
+  EXIGE_SESION,
+  ipDe,
+  PeticionConSesion,
+  SOLO_DUENO,
+} from './decoradores';
 import { describir, resumir } from '../movimientos/describir';
 import { MovimientosService } from '../movimientos/movimientos.service';
 import { AuthService } from './auth.service';
@@ -34,6 +40,10 @@ export class AuthGuard implements CanActivate {
       SOLO_DUENO,
       marcas,
     );
+    const exigeSesion = this.reflector.getAllAndOverride<boolean>(
+      EXIGE_SESION,
+      marcas,
+    );
     const req = ctx.switchToHttp().getRequest<PeticionConSesion>();
 
     const token = /^Bearer\s+(\S+)$/i.exec(
@@ -44,7 +54,7 @@ export class AuthGuard implements CanActivate {
 
     if (!req.dispositivo) {
       // Un token inválido siempre se rechaza: así un equipo revocado vuelve al login.
-      if (token || soloDueno || authObligatoria()) {
+      if (token || soloDueno || exigeSesion || authObligatoria()) {
         await this.anotarRechazo(req, 401, 'Sesión requerida');
         throw new UnauthorizedException('Inicia sesión para continuar');
       }

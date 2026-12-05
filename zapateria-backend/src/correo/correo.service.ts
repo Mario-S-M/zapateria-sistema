@@ -1,4 +1,10 @@
-import { BadGatewayException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadGatewayException,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { escapar, fechaHora, marco } from './plantillas';
 
 const RESEND_URL = 'https://api.resend.com/emails';
 
@@ -21,7 +27,32 @@ export class CorreoService {
     return dominio ? `${usuario.slice(0, 2)}***@${dominio}` : '';
   }
 
-  async alDueno(asunto: string, html: string): Promise<void> {
+  alDueno(asunto: string, html: string): Promise<void> {
+    return this.enviar(process.env.CORREO_DUENO ?? '', asunto, html);
+  }
+
+  /** Aviso de seguridad: si falla, no detiene lo que se estaba haciendo. */
+  async aviso(titulo: string, detalle: string): Promise<void> {
+    if (!this.configurado()) return;
+    try {
+      await this.alDueno(
+        `Aviso: ${titulo}`,
+        marco(
+          titulo,
+          `<p>${escapar(detalle)}</p><p>${escapar(fechaHora(new Date()))}</p>`,
+        ),
+      );
+    } catch {
+      this.logger.warn(`No se envió el aviso "${titulo}"`);
+    }
+  }
+
+  async enviar(para: string, asunto: string, html: string): Promise<void> {
+    if (!this.configurado()) {
+      throw new ServiceUnavailableException(
+        'El correo no está configurado en el servidor',
+      );
+    }
     let res: Response;
     try {
       res = await fetch(RESEND_URL, {
@@ -32,7 +63,7 @@ export class CorreoService {
         },
         body: JSON.stringify({
           from: process.env.CORREO_REMITENTE,
-          to: [process.env.CORREO_DUENO],
+          to: [para],
           subject: asunto,
           html,
         }),

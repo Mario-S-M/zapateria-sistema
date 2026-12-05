@@ -17,6 +17,8 @@ import {
   ConfirmarDto,
   LoginDto,
   VerificarDto,
+  RecuperarDto,
+  RestablecerDto,
 } from '../dto/auth.dto';
 import { Dispositivo } from '../entities/dispositivo.entity';
 import { AuthService } from './auth.service';
@@ -38,6 +40,20 @@ export class AuthController {
   @HttpCode(200)
   verificar(@Body() dto: VerificarDto) {
     return this.auth.verificarCodigo(dto.desafio, dto.codigo);
+  }
+
+  @Publico()
+  @Post('recuperar')
+  @HttpCode(200)
+  recuperar(@Body() dto: RecuperarDto, @Req() req: Request) {
+    return this.auth.recuperar(dto.cual, ipDe(req));
+  }
+
+  @Publico()
+  @Post('restablecer')
+  @HttpCode(200)
+  restablecer(@Body() dto: RestablecerDto) {
+    return this.auth.restablecer(dto.desafio, dto.codigo, dto.claveNueva);
   }
 
   @Get('yo')

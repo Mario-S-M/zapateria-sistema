@@ -75,6 +75,17 @@ describe('código por correo', () => {
     );
   });
 
+  it('un código para recuperar no sirve para entrar, ni al revés', async () => {
+    const t = preparar();
+    const d = await t.s.enviar('dueno', '', '1', 'recuperar');
+    await expect(t.s.verificar(d.desafio, t.codigo())).rejects.toThrow(
+      'venció',
+    );
+    await expect(
+      t.s.verificar(d.desafio, t.codigo(), 'recuperar'),
+    ).resolves.toMatchObject({ nombre: 'dueno' });
+  });
+
   it('limita los correos por dirección', async () => {
     const t = preparar();
     for (let i = 0; i < 5; i++) await t.s.enviar('Caja', 'web', '9');

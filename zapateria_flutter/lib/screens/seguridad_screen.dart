@@ -316,6 +316,17 @@ class _DispositivosState extends State<_Dispositivos> {
             ),
           ),
         const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: () => _hacer(() async {
+            await authService.enviarResumen();
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Resumen de hoy enviado a tu correo')));
+            }
+          }),
+          icon: const Icon(Icons.summarize_outlined),
+          label: const Text('Enviarme el resumen de hoy'),
+        ),
+        const SizedBox(height: 8),
         OutlinedButton.icon(onPressed: _conector, icon: const Icon(Icons.key), label: const Text('Crear acceso para el conector')),
       ],
     );

@@ -53,3 +53,15 @@ export class VerificarDto {
   @Matches(/^\d{6}$/, { message: 'El código son 6 dígitos' })
   codigo: string;
 }
+
+export class RecuperarDto {
+  @IsIn(['contrasena', 'dueno'])
+  cual: 'contrasena' | 'dueno';
+}
+
+export class RestablecerDto extends VerificarDto {
+  @IsString()
+  @MinLength(8, { message: 'Mínimo 8 caracteres' })
+  @MaxLength(200)
+  claveNueva: string;
+}

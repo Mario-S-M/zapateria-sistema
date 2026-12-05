@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:zapateria_flutter/components/neo_style.dart';
 import 'package:zapateria_flutter/config/business_config.dart';
 import 'package:zapateria_flutter/providers/auth_provider.dart';
+import 'package:zapateria_flutter/screens/recuperar_screen.dart';
 import 'package:zapateria_flutter/services/auth_service.dart';
 import 'package:zapateria_flutter/utils/error_utils.dart';
 
@@ -165,6 +166,14 @@ class _LoginScreenState extends State<LoginScreen> {
                               ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                               : Text(_desafio == null ? 'Entrar' : 'Confirmar código'),
                         ),
+                        if (_desafio == null)
+                          TextButton(
+                            onPressed: _entrando
+                                ? null
+                                : () => Navigator.of(context)
+                                    .push(MaterialPageRoute(builder: (_) => const RecuperarScreen())),
+                            child: const Text('¿Olvidaste una clave?'),
+                          ),
                       ],
                     ),
                   ),

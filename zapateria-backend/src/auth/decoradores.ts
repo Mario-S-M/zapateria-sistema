@@ -8,12 +8,16 @@ import type { Dispositivo } from '../entities/dispositivo.entity';
 
 export const ES_PUBLICO = 'esPublico';
 export const SOLO_DUENO = 'soloDueno';
+export const EXIGE_SESION = 'exigeSesion';
 
 /** Ruta que no pide sesión. */
 export const Publico = () => SetMetadata(ES_PUBLICO, true);
 
 /** Exige sesión y que el área del dueño esté abierta (clave de dueño). */
 export const SoloDueno = () => SetMetadata(SOLO_DUENO, true);
+
+/** Pide sesión aunque el login todavía no sea obligatorio. */
+export const ExigeSesion = () => SetMetadata(EXIGE_SESION, true);
 
 export type PeticionConSesion = Request & { dispositivo?: Dispositivo };
 

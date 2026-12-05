@@ -1,6 +1,7 @@
 import 'package:barcode_widget/barcode_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:zapateria_flutter/components/enviar_ticket.dart';
 import 'package:zapateria_flutter/config/business_config.dart';
 import 'package:zapateria_flutter/models/ticket_data.dart';
 import 'package:zapateria_flutter/services/ticket_print_service.dart';
@@ -20,6 +21,11 @@ class TicketScreen extends StatelessWidget {
         title: Text(ticket.esApartado ? 'Ticket de Apartado' : 'Ticket de Venta'),
         automaticallyImplyLeading: false,
         actions: [
+          IconButton(
+            tooltip: 'Enviar por correo',
+            icon: const Icon(Icons.email_outlined),
+            onPressed: () => enviarTicketPorCorreo(context, ticket.folio),
+          ),
           TextButton.icon(
             icon: const Icon(Icons.check_circle_outline),
             label: const Text('Listo'),

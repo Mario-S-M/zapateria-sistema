@@ -100,6 +100,21 @@ class AuthService {
         dispositivo: DispositivoModel.fromJson(d['dispositivo'] as Map<String, dynamic>),
       );
 
+  Future<Desafio> recuperar(String cual) async {
+    final r = await _dio.post('/auth/recuperar', data: {'cual': cual});
+    return (id: r.data['desafio'] as String, correo: r.data['correo'] as String);
+  }
+
+  /// Devuelve el usuario de la tienda.
+  Future<String> restablecer(String desafio, String codigo, String claveNueva) async =>
+      (await _dio.post('/auth/restablecer', data: {'desafio': desafio, 'codigo': codigo, 'claveNueva': claveNueva}))
+          .data['usuario'] as String;
+
+  Future<void> enviarTicket(String folio, String correo) =>
+      _dio.post('/correo/ticket', data: {'folio': folio, 'correo': correo});
+
+  Future<void> enviarResumen() => _dio.post('/correo/resumen');
+
   Future<DispositivoModel> yo() async =>
       DispositivoModel.fromJson((await _dio.get('/auth/yo')).data as Map<String, dynamic>);
 

@@ -23,13 +23,14 @@ export class Intentos {
     }
   }
 
-  fallo(llave: string, ahora = Date.now()): void {
+  /** Devuelve cuántos fallos van en la ventana. */
+  fallo(llave: string, ahora = Date.now()): number {
     const f = this.fallos.get(llave);
     if (!f || ahora - f.desde >= VENTANA_MS) {
       this.fallos.set(llave, { n: 1, desde: ahora });
-    } else {
-      f.n += 1;
+      return 1;
     }
+    return ++f.n;
   }
 
   exito(llave: string): void {

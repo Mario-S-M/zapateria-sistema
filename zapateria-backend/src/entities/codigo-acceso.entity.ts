@@ -14,6 +14,11 @@ export class CodigoAcceso {
   @Column()
   codigoHash: string;
 
+  /** 'acceso' (equipo nuevo) o 'recuperar' (cambiar una clave). */
+  @Column({ default: 'acceso' })
+  proposito: string;
+
+  /** Nombre del equipo, o qué clave se va a cambiar. */
   @Column()
   nombre: string;
 
