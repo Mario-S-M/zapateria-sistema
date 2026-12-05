@@ -10,6 +10,7 @@ import { Repository } from 'typeorm';
 import { Dispositivo } from '../entities/dispositivo.entity';
 import { Usuario } from '../entities/usuario.entity';
 import { LoginDto } from '../dto/auth.dto';
+import { CodigosService } from './codigos.service';
 import { hashToken, nuevoToken, verificarClave } from './cripto';
 import { Intentos } from './intentos';
 
@@ -25,6 +26,7 @@ export class AuthService {
     @InjectRepository(Dispositivo)
     private dispositivos: Repository<Dispositivo>,
     private readonly intentos: Intentos,
+    private readonly codigos: CodigosService,
   ) {}
 
   /** Dispositivo del token, o null si no existe, se revocó o venció. Renueva la vigencia. */
@@ -57,10 +59,17 @@ export class AuthService {
       throw new UnauthorizedException('Usuario o contraseña incorrectos');
     }
     this.intentos.exito(`login:${ip}`);
-    return this.abrirSesion(
-      dto.dispositivo.trim(),
-      dto.plataforma ?? 'desconocida',
-    );
+    const nombre = dto.dispositivo.trim();
+    const plataforma = dto.plataforma ?? 'desconocida';
+    // Cada inicio con contraseña es un equipo nuevo: con correo configurado pide código.
+    if (this.codigos.activo())
+      return this.codigos.enviar(nombre, plataforma, ip);
+    return this.abrirSesion(nombre, plataforma);
+  }
+
+  async verificarCodigo(desafio: string, codigo: string) {
+    const d = await this.codigos.verificar(desafio, codigo);
+    return this.abrirSesion(d.nombre, d.plataforma);
   }
 
   async abrirSesion(nombre: string, plataforma: string) {

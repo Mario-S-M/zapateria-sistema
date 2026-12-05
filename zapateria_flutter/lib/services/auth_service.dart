@@ -65,10 +65,16 @@ class MovimientoModel {
         datos = j['datos'];
 }
 
+typedef Sesion = ({String token, DispositivoModel dispositivo});
+
+/// Código enviado al correo del dueño para dar de alta este equipo.
+typedef Desafio = ({String id, String correo});
+
 class AuthService {
   final Dio _dio = apiClient.dio;
 
-  Future<({String token, DispositivoModel dispositivo})> login(
+  /// Devuelve la sesión, o el desafío si hay que escribir el código del correo.
+  Future<({Sesion? sesion, Desafio? desafio})> login(
     String usuario,
     String contrasena,
     String dispositivo,
@@ -80,11 +86,19 @@ class AuthService {
       'dispositivo': dispositivo,
       'plataforma': plataforma,
     });
-    return (
-      token: r.data['token'] as String,
-      dispositivo: DispositivoModel.fromJson(r.data['dispositivo'] as Map<String, dynamic>),
-    );
+    if (r.data['requiereCodigo'] == true) {
+      return (sesion: null, desafio: (id: r.data['desafio'] as String, correo: r.data['correo'] as String));
+    }
+    return (sesion: _sesion(r.data), desafio: null);
   }
+
+  Future<Sesion> verificar(String desafio, String codigo) async =>
+      _sesion((await _dio.post('/auth/verificar', data: {'desafio': desafio, 'codigo': codigo})).data);
+
+  Sesion _sesion(dynamic d) => (
+        token: d['token'] as String,
+        dispositivo: DispositivoModel.fromJson(d['dispositivo'] as Map<String, dynamic>),
+      );
 
   Future<DispositivoModel> yo() async =>
       DispositivoModel.fromJson((await _dio.get('/auth/yo')).data as Map<String, dynamic>);

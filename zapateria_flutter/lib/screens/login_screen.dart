@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:zapateria_flutter/components/neo_style.dart';
 import 'package:zapateria_flutter/config/business_config.dart';
 import 'package:zapateria_flutter/providers/auth_provider.dart';
+import 'package:zapateria_flutter/services/auth_service.dart';
 import 'package:zapateria_flutter/utils/error_utils.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -20,9 +21,12 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _entrando = false;
   bool _ver = false;
   String? _error;
+  Desafio? _desafio;
+  final _codigo = TextEditingController();
 
   @override
   void dispose() {
+    _codigo.dispose();
     _usuario.dispose();
     _contrasena.dispose();
     _nombre.dispose();
@@ -36,7 +40,19 @@ class _LoginScreenState extends State<LoginScreen> {
       _error = null;
     });
     try {
-      await context.read<AuthProvider>().iniciarSesion(_usuario.text.trim(), _contrasena.text, _nombre.text.trim());
+      final auth = context.read<AuthProvider>();
+      if (_desafio != null) {
+        await auth.verificarCodigo(_desafio!.id, _codigo.text.trim());
+        return;
+      }
+      final desafio = await auth.iniciarSesion(_usuario.text.trim(), _contrasena.text, _nombre.text.trim());
+      if (desafio != null && mounted) {
+        setState(() {
+          _desafio = desafio;
+          _entrando = false;
+          _codigo.clear();
+        });
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -74,40 +90,70 @@ class _LoginScreenState extends State<LoginScreen> {
                             textAlign: TextAlign.center,
                             style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
                         const SizedBox(height: 24),
-                        TextFormField(
-                          controller: _usuario,
-                          decoration: const InputDecoration(labelText: 'Usuario'),
-                          autofillHints: const [AutofillHints.username],
-                          textInputAction: TextInputAction.next,
-                          validator: _requerido,
-                        ),
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          controller: _contrasena,
-                          obscureText: !_ver,
-                          autofillHints: const [AutofillHints.password],
-                          textInputAction: TextInputAction.next,
-                          decoration: InputDecoration(
-                            labelText: 'Contraseña',
-                            suffixIcon: IconButton(
-                              tooltip: _ver ? 'Ocultar' : 'Mostrar',
-                              icon: Icon(_ver ? Icons.visibility_off : Icons.visibility),
-                              onPressed: () => setState(() => _ver = !_ver),
+                        if (_desafio == null) ...[
+                          TextFormField(
+                            controller: _usuario,
+                            decoration: const InputDecoration(labelText: 'Usuario'),
+                            autofillHints: const [AutofillHints.username],
+                            textInputAction: TextInputAction.next,
+                            validator: _requerido,
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: _contrasena,
+                            obscureText: !_ver,
+                            autofillHints: const [AutofillHints.password],
+                            textInputAction: TextInputAction.next,
+                            decoration: InputDecoration(
+                              labelText: 'Contraseña',
+                              suffixIcon: IconButton(
+                                tooltip: _ver ? 'Ocultar' : 'Mostrar',
+                                icon: Icon(_ver ? Icons.visibility_off : Icons.visibility),
+                                onPressed: () => setState(() => _ver = !_ver),
+                              ),
                             ),
+                            validator: _requerido,
                           ),
-                          validator: _requerido,
-                        ),
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          controller: _nombre,
-                          decoration: const InputDecoration(
-                            labelText: 'Nombre de este dispositivo',
-                            hintText: 'Ej. Celular de Araceli, Caja',
-                            helperText: 'Aparece en el historial de movimientos',
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: _nombre,
+                            decoration: const InputDecoration(
+                              labelText: 'Nombre de este dispositivo',
+                              hintText: 'Ej. Celular de Araceli, Caja',
+                              helperText: 'Aparece en el historial de movimientos',
+                            ),
+                            onFieldSubmitted: (_) => _entrar(),
+                            validator: _requerido,
                           ),
-                          onFieldSubmitted: (_) => _entrar(),
-                          validator: _requerido,
-                        ),
+                        ] else ...[
+                          Text(
+                            'Enviamos un código de 6 dígitos a ${_desafio!.correo}. Vence en 10 minutos.',
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            key: const ValueKey('codigo'),
+                            controller: _codigo,
+                            autofocus: true,
+                            keyboardType: TextInputType.number,
+                            textAlign: TextAlign.center,
+                            maxLength: 6,
+                            autofillHints: const [AutofillHints.oneTimeCode],
+                            style: const TextStyle(fontSize: 24, letterSpacing: 8),
+                            decoration: const InputDecoration(labelText: 'Código', counterText: ''),
+                            onFieldSubmitted: (_) => _entrar(),
+                            validator: (v) => RegExp(r'^\d{6}$').hasMatch(v?.trim() ?? '') ? null : 'Son 6 dígitos',
+                          ),
+                          TextButton(
+                            onPressed: _entrando
+                                ? null
+                                : () => setState(() {
+                                      _desafio = null;
+                                      _error = null;
+                                    }),
+                            child: const Text('Volver y pedir otro código'),
+                          ),
+                        ],
                         if (_error != null) ...[
                           const SizedBox(height: 12),
                           Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
@@ -117,7 +163,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           onPressed: _entrando ? null : _entrar,
                           child: _entrando
                               ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                              : const Text('Entrar'),
+                              : Text(_desafio == null ? 'Entrar' : 'Confirmar código'),
                         ),
                       ],
                     ),

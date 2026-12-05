@@ -38,6 +38,10 @@ services:
       MCP_SHARED_SECRET: ${MCP_SHARED_SECRET:-}
       # false solo mientras se actualizan los dispositivos
       AUTH_OBLIGATORIA: ${AUTH_OBLIGATORIA:-true}
+      # Correo (Resend). Con las tres, entrar en un equipo nuevo pide código.
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      CORREO_REMITENTE: ${CORREO_REMITENTE:-}
+      CORREO_DUENO: ${CORREO_DUENO:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-}
       # Respaldo local (ver ia-local/README.md)

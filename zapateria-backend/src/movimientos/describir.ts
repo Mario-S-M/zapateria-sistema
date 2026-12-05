@@ -32,6 +32,7 @@ const ESPECIALES: Record<string, string> = {
   login: 'iniciar sesión',
   logout: 'cerrar sesión',
   confirmar: 'confirmar identidad',
+  verificar: 'verificar código',
   dueno: 'abrir área del dueño',
   conector: 'crear acceso de conector',
   sesion: 'iniciar conversación',

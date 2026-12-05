@@ -1,4 +1,6 @@
 import {
+  IsUUID,
+  Matches,
   IsIn,
   IsOptional,
   IsString,
@@ -42,4 +44,12 @@ export class ConectorDto {
   @MinLength(2)
   @MaxLength(60)
   nombre: string;
+}
+
+export class VerificarDto {
+  @IsUUID()
+  desafio: string;
+
+  @Matches(/^\d{6}$/, { message: 'El código son 6 dígitos' })
+  codigo: string;
 }

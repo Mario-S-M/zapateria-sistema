@@ -16,6 +16,7 @@ import {
   ConectorDto,
   ConfirmarDto,
   LoginDto,
+  VerificarDto,
 } from '../dto/auth.dto';
 import { Dispositivo } from '../entities/dispositivo.entity';
 import { AuthService } from './auth.service';
@@ -30,6 +31,13 @@ export class AuthController {
   @HttpCode(200)
   login(@Body() dto: LoginDto, @Req() req: Request) {
     return this.auth.login(dto, ipDe(req));
+  }
+
+  @Publico()
+  @Post('verificar')
+  @HttpCode(200)
+  verificar(@Body() dto: VerificarDto) {
+    return this.auth.verificarCodigo(dto.desafio, dto.codigo);
   }
 
   @Get('yo')
