@@ -1,5 +1,7 @@
 import {
   armarFicha,
+  coloresAjenos,
+  etiquetas,
   precioParaTalla,
   resumirTallas,
   textoFicha,
@@ -39,6 +41,22 @@ describe('ficha de publicación', () => {
 
   it('usa el precio base sin existencias', () => {
     expect(armarFicha([], rangos, 500).precio).toBe(500);
+  });
+
+  it('detecta colores que no hay en existencia', () => {
+    expect(
+      coloresAjenos('Botas negras con vivos rosados', ['Negro/Gris']),
+    ).toEqual(['rosa']);
+    expect(coloresAjenos('Tono café y suela beige', ['Cafe/Beige'])).toEqual(
+      [],
+    );
+  });
+
+  it('arma las etiquetas con la categoría', () => {
+    expect(etiquetas('Bota de Plástico')).toBe(
+      '#ZapateriaLaProdigiosa #Morelia #BotaDePlastico',
+    );
+    expect(etiquetas(null)).toBe('#ZapateriaLaProdigiosa #Morelia');
   });
 
   it('resume tallas seguidas y respeta los huecos', () => {

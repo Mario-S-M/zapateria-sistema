@@ -9,7 +9,7 @@ import {
 import { Zapato } from '../entities/zapato.entity';
 import { Inventario } from '../entities/inventario.entity';
 import { UpdatePublicacionDto } from '../dto/publicacion.dto';
-import { armarFicha, Ficha, textoFicha } from './ficha';
+import { armarFicha, coloresAjenos, Ficha, textoFicha } from './ficha';
 import { RedactorService } from './redactor.service';
 import { redesDisponibles } from '../redes/redes.service';
 import { leerFotos } from './fotos';
@@ -120,7 +120,7 @@ export class PublicacionService {
           .filter(Boolean)
           .join(' ')
           .slice(0, 100),
-        descripcion: textoFicha(ficha),
+        descripcion: textoFicha(ficha, zapato.categoria?.nombre),
         precio: ficha.precio,
       }),
     );
@@ -141,10 +141,13 @@ export class PublicacionService {
       colores: ficha.colores,
       tallas: ficha.tallas,
       // En México el calzado hasta la talla 21.5 es infantil.
-      publico:
-        ficha.tallas.length && Math.max(...ficha.tallas) < 22
+      publico: !ficha.tallas.length
+        ? null
+        : Math.max(...ficha.tallas) < 22
           ? 'infantil'
-          : null,
+          : Math.min(...ficha.tallas) >= 22
+            ? 'adulto'
+            : 'juvenil y adulto',
     };
     const texto = await this.redactor
       .redactar(datos, fotos)
@@ -154,10 +157,23 @@ export class PublicacionService {
       });
     await this.usos.save({ ok: true, origen: texto.origen });
     publicacion.titulo = texto.titulo;
-    publicacion.descripcion = [texto.descripcion, textoFicha(ficha)]
+    publicacion.descripcion = [
+      texto.descripcion,
+      textoFicha(ficha, zapato.categoria?.nombre),
+    ]
       .filter(Boolean)
       .join('\n\n');
-    publicacion.porVerificar = texto.porVerificar;
+    publicacion.precio = ficha.precio;
+    // Revisión automática: que el texto no prometa colores que no hay.
+    const ajenos = ficha.colores.length
+      ? coloresAjenos(`${texto.titulo} ${texto.descripcion}`, ficha.colores)
+      : [];
+    publicacion.porVerificar = [
+      ...(ajenos.length
+        ? [`El texto menciona ${ajenos.join(', ')}, que no está en existencia`]
+        : []),
+      ...texto.porVerificar,
+    ];
     // Un texto nuevo hay que volver a revisarlo; lo ya publicado sigue publicado.
     if (publicacion.estado === EstadoPublicacion.REVISADA) {
       publicacion.estado = EstadoPublicacion.BORRADOR;

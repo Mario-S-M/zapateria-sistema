@@ -16,6 +16,7 @@ import { Inventario } from '../entities/inventario.entity';
 import { Zapato } from '../entities/zapato.entity';
 import { graph } from './graph';
 import { copiaCuadrada, nombreFoto } from './imagenes';
+import { armarFicha } from '../publicacion/ficha';
 
 const MAX_FOTOS = 10;
 const MAX_TEXTO = 2200;
@@ -27,7 +28,21 @@ export function redesDisponibles(env: NodeJS.ProcessEnv = process.env) {
 
 export const textoAnuncio = (
   p: Pick<Publicacion, 'titulo' | 'precio' | 'descripcion'>,
-) => `${p.titulo}\n$${p.precio}\n\n${p.descripcion}`.slice(0, MAX_TEXTO);
+  variosPrecios = false,
+) =>
+  `${p.titulo}\n${variosPrecios ? 'Desde ' : ''}$${p.precio}\n\n${p.descripcion}`.slice(
+    0,
+    MAX_TEXTO,
+  );
+
+/** "Desde $X" cuando las tallas disponibles tienen precios distintos. */
+const hayVariosPrecios = (zapato: Zapato | null, filas: Inventario[]) =>
+  !!zapato &&
+  armarFicha(
+    filas.map((f) => ({ talla: f.talla, cantidad: f.cantidad })),
+    zapato.precioRangos ?? [],
+    Number(zapato.precioPublico),
+  ).precios.length > 1;
 
 const urlPublica = (archivo: string) =>
   `${(process.env.PUBLIC_URL ?? '').replace(/\/+$/, '')}/uploads/zapatos/${archivo}`;
@@ -67,11 +82,9 @@ export class RedesService {
         'Facebook e Instagram no están configurados en el servidor',
       );
     }
-    const zapato = await this.zapatos.findOne({ where: { id: p.zapatoId } });
+    const { zapato, filas } = await this.datosZapato(p.zapatoId);
     if (!zapato) throw new NotFoundException('Zapato no encontrado');
-    const filas = await this.inventario.find({
-      where: { zapatoId: zapato.id },
-    });
+    const texto = textoAnuncio(p, hayVariosPrecios(zapato, filas));
     if (!filas.some((f) => f.cantidad > 0)) {
       throw new BadRequestException('Este calzado no tiene existencias');
     }
@@ -99,8 +112,8 @@ export class RedesService {
         try {
           const r =
             destino === 'facebook'
-              ? await this.enFacebook(fotos, textoAnuncio(p))
-              : await this.enInstagram(fotos, textoAnuncio(p));
+              ? await this.enFacebook(fotos, texto)
+              : await this.enInstagram(fotos, texto);
           p.redes = {
             ...p.redes,
             [destino]: { ...r, fecha: new Date().toISOString() },
@@ -130,7 +143,10 @@ export class RedesService {
         'Solo Facebook permite editar. En Instagram hay que bajar la publicación y volver a publicar.',
       );
     }
-    await graph(facebook.id, { message: textoAnuncio(p) });
+    const { zapato, filas } = await this.datosZapato(p.zapatoId);
+    await graph(facebook.id, {
+      message: textoAnuncio(p, hayVariosPrecios(zapato, filas)),
+    });
     return { ok: true, redes: p.redes };
   }
 
@@ -149,6 +165,15 @@ export class RedesService {
     delete redes[destino];
     await this.publicaciones.update(id, { redes });
     return { ok: true, redes };
+  }
+
+  private async datosZapato(zapatoId: string) {
+    const zapato = await this.zapatos.findOne({
+      where: { id: zapatoId },
+      relations: ['precioRangos'],
+    });
+    const filas = await this.inventario.find({ where: { zapatoId } });
+    return { zapato, filas };
   }
 
   private async buscar(id: string) {

@@ -38,9 +38,9 @@ tipo de calzado, silueta, altura, forma de la punta, tipo de tacón o suela, cie
 textura y acabado aparentes, costuras, adornos, combinación de colores y con qué ropa u ocasión combina.
 
 Devuelve solo un objeto JSON con estas claves:
-- "titulo": máximo 60 caracteres, claro y buscable.
-- "descripcion": un solo párrafo de 25 a 40 palabras: cómo se ve y para qué sirve. Sin relleno.
-- "caracteristicas": exactamente 4 detalles visibles, cada uno de máximo 6 palabras.
+- "titulo": máximo 70 caracteres, claro y buscable: tipo de calzado, para quién y un rasgo visible.
+- "descripcion": dos párrafos cortos (45 a 70 palabras en total): primero cómo es y qué lo distingue en la foto; después para qué ocasión y con qué ropa usarlo. Sin relleno.
+- "caracteristicas": exactamente 5 detalles visibles y distintos, cada uno de máximo 8 palabras.
 - "fotoMuestraCalzado": true o false.
 - "porVerificar": datos que una persona debe confirmar (material real, altura del tacón, etc.).
 
@@ -51,7 +51,9 @@ Reglas:
 - Si las fotos no muestran el calzado o no hay fotos, pon "fotoMuestraCalzado": false y no describas detalles visuales.
 - Habla solo del calzado: no menciones manos, personas, muebles, el fondo ni el lugar de la foto.
 - "porVerificar" siempre incluye el material real si no viene en los datos.
-- Si "publico" es "infantil", dilo en el título (para niño o niña según se vea, o infantil).
+- "categoria" dice qué tipo de calzado es: úsala y no la contradigas.
+- "publico" sale de las tallas: "infantil" es para niñas y niños, "adulto" para personas adultas. Respétalo y, si es infantil, dilo en el título. Si el nombre dice niña o niño, respétalo.
+- Nombra solo colores que estén en "colores".
 - Texto plano, sin markdown ni hashtags.`;
 
 function tipoImagen(base64: string): string {
@@ -233,7 +235,7 @@ export class RedactorService {
         Array.isArray(v)
           ? v.filter((x): x is string => typeof x === 'string' && !!x.trim())
           : [];
-      const caracteristicas = textos(j.caracteristicas).slice(0, 4);
+      const caracteristicas = textos(j.caracteristicas).slice(0, 5);
       const porVerificar = textos(j.porVerificar);
       if (j.fotoMuestraCalzado === false) {
         porVerificar.unshift(
