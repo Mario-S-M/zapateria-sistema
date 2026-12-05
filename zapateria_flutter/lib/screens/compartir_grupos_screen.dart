@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -17,6 +19,17 @@ String textoParaGrupo(PublicacionDetalle p) {
       .join('\n');
 }
 
+/// Pausa entre un grupo y el siguiente, para no publicar en todos de golpe.
+const kPausaEntreGrupos = Duration(hours: 1);
+
+/// Desde cuándo toca el siguiente grupo; null si ya se puede.
+DateTime? esperaHasta(Iterable<DateTime?> compartidos, DateTime ahora) {
+  final fechas = compartidos.whereType<DateTime>().toList()..sort();
+  if (fechas.isEmpty) return null;
+  final hasta = fechas.last.add(kPausaEntreGrupos);
+  return hasta.isAfter(ahora) ? hasta : null;
+}
+
 /// Paso que sigue a publicar en Facebook. Meta no deja publicar en grupos desde una app:
 /// cada botón copia el anuncio y abre el grupo, y la persona pega y publica.
 class CompartirGruposScreen extends StatefulWidget {
@@ -33,10 +46,21 @@ class _CompartirGruposScreenState extends State<CompartirGruposScreen> {
   final _abiertos = <String>{};
   String? _error;
 
+  /// Marcados en esta visita: cuentan para la pausa sin esperar a recargar.
+  final _recientes = <String, DateTime>{};
+  late final Timer _reloj;
+
   @override
   void initState() {
     super.initState();
     _cargar();
+    _reloj = Timer.periodic(const Duration(seconds: 30), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _reloj.cancel();
+    super.dispose();
   }
 
   Future<void> _cargar() async {
@@ -68,7 +92,10 @@ class _CompartirGruposScreenState extends State<CompartirGruposScreen> {
   }
 
   Future<void> _marcar(GrupoFacebook g, bool listo) async {
-    setState(() => listo ? _listos.add(g.id) : _listos.remove(g.id));
+    setState(() {
+      listo ? _listos.add(g.id) : _listos.remove(g.id);
+      listo ? _recientes[g.id] = DateTime.now() : _recientes.remove(g.id);
+    });
     try {
       await gruposService.marcar(widget.publicacion.id, g.id, listo);
     } catch (e) {
@@ -139,7 +166,11 @@ class _CompartirGruposScreenState extends State<CompartirGruposScreen> {
   Widget build(BuildContext context) {
     final grupos = _grupos;
     final pendientes = grupos?.where((g) => !_listos.contains(g.id)).toList() ?? [];
-    final siguiente = pendientes.where((g) => !_abiertos.contains(g.id)).firstOrNull;
+    // Toca el que lleva más tiempo sin recibir un anuncio.
+    final cola = pendientes.where((g) => !_abiertos.contains(g.id)).toList()
+      ..sort((a, b) => (a.ultimaVez ?? DateTime(2000)).compareTo(b.ultimaVez ?? DateTime(2000)));
+    final siguiente = cola.firstOrNull;
+    final hasta = esperaHasta([...?grupos?.map((g) => g.ultimaVez), ..._recientes.values], DateTime.now());
     return Scaffold(
       appBar: AppBar(
         title: const Text('Compartir en grupos'),
@@ -168,9 +199,19 @@ class _CompartirGruposScreenState extends State<CompartirGruposScreen> {
                         const SizedBox(height: 12),
                         if (siguiente != null)
                           ElevatedButton.icon(
-                            onPressed: () => _abrir(siguiente),
-                            icon: const Icon(Icons.open_in_new),
-                            label: Text('Copiar y abrir: ${siguiente.nombre}', overflow: TextOverflow.ellipsis),
+                            onPressed: hasta == null ? () => _abrir(siguiente) : null,
+                            icon: Icon(hasta == null ? Icons.open_in_new : Icons.schedule),
+                            label: Text(
+                              hasta == null
+                                  ? 'Copiar y abrir: ${siguiente.nombre}'
+                                  : 'El siguiente toca a las ${TimeOfDay.fromDateTime(hasta).format(context)}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        if (siguiente != null && hasta != null)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 6),
+                            child: Text('Se deja una hora entre grupos para que no parezca spam.'),
                           ),
                         const SizedBox(height: 12),
                         for (final g in grupos)
