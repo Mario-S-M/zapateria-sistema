@@ -67,7 +67,7 @@ const numeros = (t: string) =>
   new Set((t.replace(/,/g, '.').match(/\d+(?:\.\d+)?/g) ?? []).map(Number));
 
 const PROHIBIDAS =
-  /\b(descuent|promoci[oó]n|promocion|env[ií]o|paqueter|garant[ií]|meses sin intereses|apart(?:ar|o|amos|ado)|tarjet|transferenc|devoluc)\w*/i;
+  /\b(descuent|promoci[oó]n|env[ií]o|enviam|enviar|paqueter|domicilio|garant[ií]|meses sin intereses|apart(?:ar|o|amos|ado)|reserv|guard(?:e|ar|amos|o)|mand(?:e|emos|amos|ar)|tarjet|transferenc|devoluc)\w*/i;
 
 /**
  * La respuesta de la IA solo vale si no agrega números nuevos (precios, tallas, modelos…)

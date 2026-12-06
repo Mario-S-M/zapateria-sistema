@@ -125,6 +125,13 @@ describe('IA con datos verificados', () => {
     expect(
       respuestaConfiable('Hacemos envíos a todo México.', datos, mensaje),
     ).toBe(false);
+    expect(
+      respuestaConfiable(
+        '¿Quieres que te guarde la talla 18 o te la mandemos?',
+        datos,
+        mensaje,
+      ),
+    ).toBe(false);
     expect(respuestaConfiable('ok', datos, mensaje)).toBe(false);
   });
 });
