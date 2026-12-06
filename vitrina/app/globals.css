@@ -31,7 +31,7 @@ h1, h2, h3 { font-family: var(--titulo); text-transform: uppercase; line-height:
 .portada .fondo { opacity: .75; transform-origin: 50% 60%; }
 .portada::after { content: ""; position: absolute; inset: 0; background: radial-gradient(60% 50% at 50% 55%, #ff6a1333, transparent 70%), linear-gradient(#0b0e1388, #0b0e13); z-index: 0; }
 .titulo-gigante { position: absolute; left: 0; right: 0; top: 16vh; text-align: center; font-size: clamp(44px, 14.2vw, 230px); letter-spacing: -.04em; color: transparent; -webkit-text-stroke: 2px #ffffffcc; z-index: 7; pointer-events: none; white-space: nowrap; }
-.portada .bota { position: absolute; left: 50%; top: 52%; width: min(92vw, 78vh, 980px); height: auto; transform: translate(-50%, -50%); z-index: 2; filter: drop-shadow(0 40px 50px #000a); }
+.portada .bota { position: absolute; left: 50%; top: 52%; width: min(92vw, 78vh, 980px); height: auto; translate: -50% -50%; z-index: 2; filter: drop-shadow(0 40px 50px #000a); }
 .subtitulo { position: absolute; left: 0; right: 0; bottom: 12vh; text-align: center; font-size: clamp(14px, 2.4vw, 22px); letter-spacing: .12em; text-transform: uppercase; color: var(--tenue); z-index: 7; }
 .subtitulo b { color: var(--naranja); }
 .pista { position: absolute; left: 50%; bottom: calc(3vh + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 7; font-size: 11px; letter-spacing: .4em; color: var(--tenue); text-align: center; }
@@ -44,8 +44,8 @@ h1, h2, h3 { font-family: var(--titulo); text-transform: uppercase; line-height:
 /* 2. Anatomía */
 .anatomia { background: radial-gradient(70% 60% at 50% 55%, #1a2029, #0b0e13); }
 .armado { position: absolute; left: 50%; top: 60%; width: min(78vw, 66vh, 700px); aspect-ratio: 1; transform: translate(-50%, -50%); }
-.armado img { position: absolute; left: 50%; top: 50%; height: auto; filter: drop-shadow(0 30px 40px #0009); }
-.armado .completa { width: 100%; transform: translate(-50%, -50%); }
+.armado img { position: absolute; left: 50%; top: 50%; height: auto; translate: -50% -50%; filter: drop-shadow(0 30px 40px #0009); }
+.armado .completa { width: 100%; }
 .armado .capa { opacity: 0; }
 .armado .cuerpo { width: 92%; }
 .armado .suela { width: 96%; }
@@ -83,7 +83,7 @@ h1, h2, h3 { font-family: var(--titulo); text-transform: uppercase; line-height:
 .p-lejos { width: 112%; left: -6%; }
 .p-medio { width: 125%; left: -4%; }
 .p-cerca { width: 140%; left: -5%; }
-.p-bota { position: absolute; left: 50%; top: 73%; width: min(52vw, 46vh, 520px); height: auto; z-index: 2; transform: translate(-50%, -50%); filter: drop-shadow(0 30px 30px #000a); }
+.p-bota { position: absolute; left: 50%; top: 73%; width: min(52vw, 46vh, 520px); height: auto; z-index: 2; translate: -50% -50%; filter: drop-shadow(0 30px 30px #000a); }
 .p-medio, .p-cerca { z-index: 1; }
 .p-cerca { z-index: 3; }
 .texto-sendero { position: absolute; left: 6vw; top: 13vh; z-index: 4; text-shadow: 0 4px 30px #000c; }
@@ -116,10 +116,10 @@ h1, h2, h3 { font-family: var(--titulo); text-transform: uppercase; line-height:
 /* Sin animaciones: se ve todo apilado y legible */
 .sin-anim .escena { height: auto; min-height: 70vh; padding: 14vh 0 8vh; }
 .sin-anim .puerta, .sin-anim .pista { display: none; }
-.sin-anim .portada .bota, .sin-anim .armado, .sin-anim .p-bota, .sin-anim .fila, .sin-anim .frases { position: relative; inset: auto; left: auto; top: auto; transform: none; margin: 0 auto; }
+.sin-anim .portada .bota, .sin-anim .armado, .sin-anim .p-bota, .sin-anim .fila, .sin-anim .frases { position: relative; inset: auto; left: auto; top: auto; transform: none; translate: none; margin: 0 auto; }
 .sin-anim .titulo-gigante, .sin-anim .subtitulo, .sin-anim .encabezado, .sin-anim .texto-sendero { position: relative; inset: auto; margin: 0 auto 24px; }
 .sin-anim .armado .capa, .sin-anim .etiquetas li, .sin-anim .frase { display: none; }
-.sin-anim .armado .completa { position: relative; left: auto; top: auto; transform: none; }
+.sin-anim .armado .completa { position: relative; left: auto; top: auto; transform: none; translate: none; }
 .sin-anim .fila { width: 100%; flex-direction: column; }
 .sin-anim .color-panel { width: 100%; height: auto; }
 .sin-anim .color-panel h3 { position: relative; top: auto; }

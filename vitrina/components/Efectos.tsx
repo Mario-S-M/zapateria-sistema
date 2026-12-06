@@ -38,7 +38,6 @@ export default function Efectos() {
       });
 
       /* 1. Portada: se abren las puertas y entra la bota */
-      gsap.set(".portada .bota", { xPercent: -50, yPercent: -50 });
       gsap
         .timeline({ defaults: { ease: "none" }, scrollTrigger: pin(".portada", "150%") })
         .fromTo(".portada .bota", { y: "34vh", scale: 0.5, rotate: -10, opacity: 0 }, { y: 0, scale: 1, rotate: 0, opacity: 1, duration: 1 }, 0)
@@ -50,7 +49,6 @@ export default function Efectos() {
         .fromTo(".subtitulo", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.4 }, 0.9);
 
       /* 2. Anatomía: la bota se separa en piezas */
-      gsap.set(".armado img", { xPercent: -50, yPercent: -50 });
       const armada = { cuerpo: "-3vh", suela: "14vh", agujetas: "-6vh" };
       gsap
         .timeline({ defaults: { ease: "power1.inOut" }, scrollTrigger: pin(".anatomia", "260%") })
@@ -103,7 +101,6 @@ export default function Efectos() {
         .fromTo(".color-panel img", { rotate: -6 }, { rotate: 6, duration: 2 }, 0);
 
       /* 5. Sendero: tres capas de parallax y la bota cruzando */
-      gsap.set(".p-bota", { xPercent: -50, yPercent: -50 });
       gsap
         .timeline({ defaults: { ease: "none" }, scrollTrigger: pin(".sendero", "240%") })
         .fromTo(".p-lejos", { xPercent: 0, scale: 1.05 }, { xPercent: -3, scale: 1.18, duration: 2 }, 0)
