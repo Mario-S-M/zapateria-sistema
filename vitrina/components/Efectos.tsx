@@ -37,22 +37,25 @@ export default function Efectos() {
         ...extra,
       });
 
-      /* 1. Portada: se abren las puertas y entra la bota */
+      /* 1. Portada: primero el título con su textura; después la bota sale desde él */
       gsap
-        .timeline({ defaults: { ease: "none" }, scrollTrigger: pin(".portada", "150%") })
-        .fromTo(".portada .bota", { y: "34vh", scale: 0.5, rotate: -10, opacity: 0 }, { y: 0, scale: 1, rotate: 0, opacity: 1, duration: 1 }, 0)
-        .fromTo(".portada .fondo", { scale: 1.3 }, { scale: 1, duration: 1.4 }, 0)
-        .fromTo(".titulo-gigante", { scale: 1.3, opacity: 0.2 }, { scale: 1, opacity: 1, duration: 1 }, 0)
-        // Letras rellenas de imagen: el relleno se mueve y cambia con el scroll
-        .fromTo(".tg.r1", { "--p": "0%", "--z": "150%" }, { "--p": "100%", "--z": "112%", duration: 1.4 }, 0)
-        .fromTo(".tg.r2", { "--p": "100%", "--z": "140%" }, { "--p": "0%", "--z": "108%", duration: 1.4 }, 0.2)
-        .fromTo(".tg.r3", { "--p": "0%", "--z": "140%" }, { "--p": "100%", "--z": "108%", duration: 1.4 }, 0.5)
-        .fromTo(".tg.r2", { clipPath: "inset(0% 100% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 0.45, ease: "power2.inOut" }, 0.4)
-        .fromTo(".tg.r3", { clipPath: "inset(0% 100% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 0.45, ease: "power2.inOut" }, 0.95)
+        .timeline({ defaults: { ease: "none" }, scrollTrigger: pin(".portada", "170%") })
+        .fromTo(".portada .fondo", { scale: 1.3 }, { scale: 1, duration: 1.6 }, 0)
+        .fromTo(".titulo-gigante", { scale: 1.3, opacity: 0.2 }, { scale: 1, opacity: 1, duration: 0.9 }, 0)
         .to(".puerta.izq", { xPercent: -102, duration: 0.8 }, 0.1)
         .to(".puerta.der", { xPercent: 102, duration: 0.8 }, 0.1)
         .to(".pista", { opacity: 0, duration: 0.2 }, 0)
-        .fromTo(".subtitulo", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.4 }, 0.9);
+        // Letras rellenas de imagen: el relleno se mueve y cambia con el scroll
+        .fromTo(".tg.r1", { "--p": "0%", "--z": "150%" }, { "--p": "100%", "--z": "112%", duration: 1.6 }, 0)
+        .fromTo(".tg.r2", { "--p": "100%", "--z": "140%" }, { "--p": "0%", "--z": "108%", duration: 1.6 }, 0.2)
+        .fromTo(".tg.r3", { "--p": "0%", "--z": "140%" }, { "--p": "100%", "--z": "108%", duration: 1.6 }, 0.5)
+        .fromTo(".tg.r2", { clipPath: "inset(0% 100% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 0.4, ease: "power2.inOut" }, 0.35)
+        .fromTo(".tg.r3", { clipPath: "inset(0% 100% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 0.4, ease: "power2.inOut" }, 0.8)
+        // El título pasa detrás de la bota y ella sale desde las letras
+        .set(".titulo-gigante", { zIndex: 1 }, 0.95)
+        .fromTo(".portada .bota", { y: "10vh", scale: 0.3, rotate: -12, opacity: 0 }, { y: 0, scale: 1, rotate: 0, opacity: 1, duration: 0.65, ease: "power3.out" }, 1.0)
+        .fromTo(".subtitulo", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.3 }, 1.4)
+        .to({}, { duration: 0.3 }, 1.7);
 
       /* 2. Anatomía: la bota se carga de energía, estalla en piezas, se inspecciona y se arma de nuevo */
       const ancho = window.innerWidth;
@@ -156,25 +159,41 @@ export default function Efectos() {
           .to(f, { opacity: 0, y: -50, duration: 0.5 }, i * 1.2 + 0.8);
       });
 
-      /* 4. Colores: recorrido horizontal con cambio de tinte */
+      /* 4. Colores: primero el nombre con su textura; después la bota sale desde el texto */
       const tintes = ["#4a3226", "#6a4d22", "#222833"];
+      const n = COLORES.length;
+      const L = 1.0; // introducción antes de empezar a recorrer
       const puntos = gsap.utils.toArray<HTMLElement>(".puntos i");
-      const marcar = (i: number) => puntos.forEach((p, n) => p.classList.toggle("on", n === i));
+      const marcar = (i: number) => puntos.forEach((p, k) => p.classList.toggle("on", k === i));
       marcar(0);
       gsap.set(".colores", { "--tinte": tintes[0] });
-      gsap
-        .timeline({
-          defaults: { ease: "none" },
-          scrollTrigger: pin(".colores", "200%", {
-            snap: { snapTo: 1 / (COLORES.length - 1), duration: 0.35, ease: "power1.inOut" },
-            onUpdate: (s) => marcar(Math.round(s.progress * (COLORES.length - 1))),
-          }),
-        })
-        .to(".fila", { xPercent: -(100 * (COLORES.length - 1)) / COLORES.length, duration: 2 }, 0)
-        .to(".colores", { "--tinte": tintes[1], duration: 1 }, 0)
-        .to(".colores", { "--tinte": tintes[2], duration: 1 }, 1)
-        .fromTo(".color-panel img", { rotate: -6 }, { rotate: 6, duration: 2 }, 0)
-        .fromTo(".color-panel h3", { xPercent: -6, "--p": "0%", "--z": "180%" }, { xPercent: 6, "--p": "100%", "--z": "112%", duration: 2 }, 0);
+      const col = gsap.timeline({
+        defaults: { ease: "none" },
+        scrollTrigger: pin(".colores", "300%", {
+          snap: { snapTo: "labels", duration: 0.4, ease: "power1.inOut", directional: false },
+        }),
+        onUpdate: () => marcar(Math.min(n - 1, Math.max(0, Math.round(col.time() - L)))),
+      });
+      // Una marca por color: el scroll se ajusta a la que queda más cerca
+      COLORES.forEach((_, i) => col.addLabel(`color${i}`, L + i));
+      col
+        .to(".fila", { xPercent: -(100 * (n - 1)) / n, duration: n - 1 }, L)
+        .to(".colores", { "--tinte": tintes[1], duration: 1 }, L)
+        .to(".colores", { "--tinte": tintes[2], duration: 1 }, L + 1)
+        .fromTo(".color-panel h3", { xPercent: -6, "--p": "0%", "--z": "180%" }, { xPercent: 6, "--p": "100%", "--z": "112%", duration: n - 1 + L }, 0);
+      COLORES.forEach((_, i) => {
+        const centro = L + i;
+        const texto = `.color-panel:nth-child(${i + 1}) h3`;
+        const bota = `.color-panel:nth-child(${i + 1}) img`;
+        const aparece = i === 0 ? 0.05 : centro - 0.85;
+        const sale = i === 0 ? 0.45 : centro - 0.4;
+        const dura = centro - sale;
+        col
+          .fromTo(texto, { opacity: 0 }, { opacity: 1, duration: 0.4 }, aparece)
+          .fromTo(bota, { opacity: 0, scale: 0.3, y: "9vh", rotate: -10 }, { opacity: 1, scale: 1, y: 0, rotate: 0, duration: dura, ease: "power3.out" }, sale)
+          .to(texto, { opacity: 0.95, duration: dura }, sale);
+      });
+      col.to({}, { duration: 0.2 }, L + (n - 1)); // cola para que el último color se quede un momento
 
       /* 5. Sendero: tres capas de parallax y la bota cruzando */
       gsap

@@ -95,11 +95,12 @@ h1, h2, h3 { font-family: var(--titulo); text-transform: uppercase; line-height:
 .tinte { position: absolute; inset: 0; background: radial-gradient(70% 70% at 50% 60%, var(--tinte), #0b0e13); z-index: 0; }
 .fila { position: absolute; inset: 0; width: 300vw; display: flex; z-index: 1; }
 .color-panel { width: 100vw; height: 100%; position: relative; display: grid; place-items: center; }
-.color-panel h3 { position: absolute; top: 24vh; left: 0; right: 0; text-align: center; font-size: clamp(54px, 15vw, 220px); color: transparent; -webkit-text-stroke: 1.5px #ffffff40; background-image: var(--tex); background-size: var(--z, 160%) auto; background-position: var(--p, 0%) 50%; -webkit-background-clip: text; background-clip: text; letter-spacing: -.04em; white-space: nowrap; }
-/* Copia del texto por delante de la bota: se mezcla con ella y se ve a través, como un cristal */
-.color-panel h3.frente { z-index: 2; opacity: .55; -webkit-text-stroke: 2px #ffffffd9; pointer-events: none; }
+.color-panel h3 { z-index: 0; position: absolute; top: 15vh; left: 0; right: 0; text-align: center; font-size: clamp(44px, 13vw, 190px); color: transparent; -webkit-text-stroke: 1.5px #ffffff40; background-image: var(--tex); background-size: var(--z, 160%) auto; background-position: var(--p, 0%) 50%; -webkit-background-clip: text; background-clip: text; letter-spacing: -.04em; white-space: nowrap; }
 .color-panel h3 small { font-size: .38em; }
-.color-panel img { position: relative; z-index: 1; width: min(92vw, 70vh, 820px); height: auto; margin-top: 12vh; filter: drop-shadow(0 40px 50px #000a); }
+/* El cuero negro es muy oscuro: se aclara para que las letras se lean */
+.color-panel:nth-child(3) h3 { filter: brightness(1.9) contrast(1.15); -webkit-text-stroke-color: #ffffff66; }
+/* La bota va abajo y el nombre arriba: se cruzan un poco, pero el texto no la tapa */
+.color-panel img { position: absolute; left: 0; right: 0; bottom: 9vh; margin: 0 auto; z-index: 1; width: min(84vw, 62vh, 760px); height: auto; filter: drop-shadow(0 40px 50px #000a); }
 .puntos { position: absolute; left: 0; right: 0; bottom: calc(6vh + env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 10px; z-index: 3; }
 .puntos i { width: 26px; height: 4px; background: #ffffff33; border-radius: 4px; transition: background .3s, width .3s; }
 .puntos i.on { background: var(--naranja); width: 44px; }
@@ -151,7 +152,7 @@ h1, h2, h3 { font-family: var(--titulo); text-transform: uppercase; line-height:
 .sin-anim .fila { width: 100%; flex-direction: column; }
 .sin-anim .color-panel { width: 100%; height: auto; }
 .sin-anim .color-panel h3 { position: relative; top: auto; }
-.sin-anim .color-panel h3.frente { display: none; }
+.sin-anim .color-panel img { position: relative; bottom: auto; opacity: 1; }
 .sin-anim .puntos { display: none; }
 
 @media (max-width: 640px) {
