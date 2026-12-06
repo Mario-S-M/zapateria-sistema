@@ -59,7 +59,13 @@ export default function Pagina() {
               <img src={img("capa-suela.webp")} alt="Suela con tacos" loading="lazy" decoding="async" />
             </div>
             <div className="pieza cuerpo">
-              <img src={img("capa-cuerpo.webp")} alt="Cuerpo de la bota con malla y costuras" loading="lazy" decoding="async" />
+              <div className="doble solido">
+                <img src={img("capa-cuerpo.webp")} alt="Cuerpo de la bota con malla y costuras" loading="lazy" decoding="async" />
+              </div>
+              <div className="doble fantasma" aria-hidden="true">
+                <img src={img("capa-cuerpo.webp")} alt="" loading="lazy" decoding="async" />
+              </div>
+              <i className="escaner" />
             </div>
             <div className="pieza agujetas">
               <img src={img("capa-agujetas.webp")} alt="Agujetas" loading="lazy" decoding="async" />
@@ -85,6 +91,7 @@ export default function Pagina() {
               <b>Suela</b> gruesa con relieve
             </li>
           </ul>
+          <p className="rx-etiqueta" aria-hidden="true">Vista de rayos X</p>
           <p className="cierre-anatomia">Cada detalle, en su lugar.</p>
           <div className="destello" aria-hidden="true" />
         </section>

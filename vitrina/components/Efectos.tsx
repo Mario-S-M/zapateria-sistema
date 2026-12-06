@@ -58,7 +58,7 @@ export default function Efectos() {
       gsap.set(".pieza.suela", { y: armada.suela });
       gsap.set(".pieza.agujetas", { y: armada.agujetas, x: 0 });
 
-      const ana = gsap.timeline({ defaults: { ease: "power2.inOut" }, scrollTrigger: pin(".anatomia", "460%") });
+      const ana = gsap.timeline({ defaults: { ease: "power2.inOut" }, scrollTrigger: pin(".anatomia", "620%") });
       // Entrada: la bota completa gira hacia la cámara
       ana
         .fromTo(".anatomia .encabezado", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5 }, 0)
@@ -98,29 +98,47 @@ export default function Efectos() {
       // Inspección: una pieza a la vez toma el protagonismo
       const foco = (pieza: string, otras: string, t: number) => {
         ana
-          .to(pieza, { scale: "+=0.14", opacity: 1, duration: 0.45 }, t)
-          .to(otras, { opacity: 0.3, duration: 0.45 }, t)
-          .to(pieza, { scale: "-=0.14", duration: 0.45 }, t + 0.5)
-          .to(otras, { opacity: 1, duration: 0.45 }, t + 0.5);
+          .to(pieza, { scale: "+=0.14", opacity: 1, duration: 0.4 }, t)
+          .to(otras, { opacity: 0.3, duration: 0.4 }, t)
+          .to(pieza, { scale: "-=0.14", duration: 0.4 }, t + 0.45)
+          .to(otras, { opacity: 1, duration: 0.4 }, t + 0.45);
       };
-      foco(".pieza.cuerpo", ".pieza.suela, .pieza.agujetas", 4.25);
-      foco(".pieza.agujetas", ".pieza.suela, .pieza.cuerpo", 5.35);
-      foco(".pieza.suela", ".pieza.cuerpo, .pieza.agujetas", 6.45);
-      ana.to(".halo", { scale: 1.3, duration: 3 }, 4.2);
-      // Todo vuelve: las piezas giran y se encajan
+      foco(".pieza.cuerpo", ".pieza.suela, .pieza.agujetas", 4.1);
+      foco(".pieza.agujetas", ".pieza.suela, .pieza.cuerpo", 5.0);
+      foco(".pieza.suela", ".pieza.cuerpo, .pieza.agujetas", 5.9);
+      ana.to(".halo", { scale: 1.3, duration: 2.8 }, 4.1);
+
+      // Las piezas vuelven a su sitio, una sobre otra, para verlas por dentro
       ana
-        .to(".etiquetas li", { opacity: 0, duration: 0.4 }, 7.6)
-        .to(".pieza.cuerpo", { y: armada.cuerpo, x: 0, rotation: 0, rotationY: 0, scale: 1, duration: 0.9, ease: "power3.in" }, 7.7)
-        .to(".pieza.suela", { y: armada.suela, x: 0, rotation: 0, rotationY: 0, scale: 1, duration: 0.9, ease: "power3.in" }, 7.7)
-        .to(".pieza.agujetas", { x: 0, y: armada.agujetas, rotation: -360 + 0, rotationY: 0, scale: 1, duration: 0.9, ease: "power3.in" }, 7.7)
-        .to(".halo", { scale: 1.1, opacity: 1, duration: 0.9 }, 7.7)
-        .to(".destello", { opacity: 1, duration: 0.12, ease: "power1.in" }, 8.55)
-        .set(piezas, { opacity: 0 }, 8.67)
-        .fromTo(".completa", { opacity: 0, scale: 1.16, rotationY: 18 }, { opacity: 1, scale: 1, rotationY: 0, duration: 0.6, ease: "back.out(1.6)" }, 8.67)
-        .to(".destello", { opacity: 0, duration: 0.5, ease: "power2.out" }, 8.67)
-        .fromTo(".onda.o1", { scale: 0.2, opacity: 1 }, { scale: 3, opacity: 0, duration: 1, ease: "power2.out" }, 8.67)
-        .fromTo(".cierre-anatomia", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5 }, 9.0)
-        .to({}, { duration: 0.6 }, 9.5);
+        .to(".etiquetas li", { opacity: 0, duration: 0.4 }, 6.9)
+        .to(".pieza.cuerpo", { y: armada.cuerpo, x: 0, rotation: 0, rotationY: 0, scale: 1, duration: 1.0, ease: "power3.inOut" }, 7.0)
+        .to(".pieza.suela", { y: armada.suela, x: 0, rotation: 0, rotationY: 0, scale: 1, duration: 1.0, ease: "power3.inOut" }, 7.0)
+        .to(".pieza.agujetas", { x: 0, y: armada.agujetas, rotation: 0, rotationY: 0, scale: 1, duration: 1.0, ease: "power3.inOut" }, 7.0)
+        .to(".halo", { scale: 1.1, opacity: 1, duration: 1 }, 7.0)
+        // Rayos X: un haz barre la bota de abajo hacia arriba y el cuerpo se vuelve cristal
+        .to(".rx-etiqueta", { opacity: 1, duration: 0.4 }, 8.2)
+        .to(".escaner", { opacity: 1, duration: 0.2 }, 8.3)
+        .to(".pieza.cuerpo", { "--b": "0%", duration: 1.6, ease: "none" }, 8.4)
+        .to(".escaner", { opacity: 0, duration: 0.2 }, 9.9)
+        .to(".halo", { scale: 1.45, opacity: 0.9, duration: 1.2 }, 8.4)
+        // Ya transparente, la suela y las agujetas se ven por dentro y se mueven
+        .to(".pieza.suela", { y: "+=2.5vh", scale: 1.05, duration: 1.0, ease: "sine.inOut" }, 10.2)
+        .to(".pieza.agujetas", { y: "-=2vh", rotation: 6, scale: 1.08, duration: 1.0, ease: "sine.inOut" }, 10.2)
+        .to(".pieza.suela", { y: armada.suela, scale: 1, duration: 0.8, ease: "sine.inOut" }, 11.3)
+        .to(".pieza.agujetas", { y: armada.agujetas, rotation: 0, scale: 1, duration: 0.8, ease: "sine.inOut" }, 11.3)
+        // Vuelve a ser sólida: el haz regresa
+        .to(".escaner", { opacity: 1, duration: 0.2 }, 12.2)
+        .to(".pieza.cuerpo", { "--b": "100%", duration: 1.2, ease: "none" }, 12.3)
+        .to(".escaner", { opacity: 0, duration: 0.2 }, 13.4)
+        .to(".rx-etiqueta", { opacity: 0, duration: 0.3 }, 13.4)
+        // Todo se funde en una sola pieza con un destello
+        .to(".destello", { opacity: 1, duration: 0.12, ease: "power1.in" }, 13.8)
+        .set(piezas, { opacity: 0 }, 13.92)
+        .fromTo(".completa", { opacity: 0, scale: 1.14, rotationY: 18 }, { opacity: 1, scale: 1, rotationY: 0, duration: 0.6, ease: "back.out(1.6)" }, 13.92)
+        .to(".destello", { opacity: 0, duration: 0.5, ease: "power2.out" }, 13.92)
+        .fromTo(".onda.o1", { scale: 0.2, opacity: 1 }, { scale: 3, opacity: 0, duration: 1, ease: "power2.out" }, 13.92)
+        .fromTo(".cierre-anatomia", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5 }, 14.3)
+        .to({}, { duration: 0.6 }, 14.8);
 
       /* 3. Agarre: zoom a la suela y frases una por una */
       const frases = gsap.utils.toArray<HTMLElement>(".frase");
