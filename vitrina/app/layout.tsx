@@ -3,7 +3,7 @@ import "./globals.css";
 import { img } from "@/lib/config";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://aragorn-system.com"),
+  metadataBase: new URL("https://karemboo.aragorn-system.com"),
   title: "Karemboo 090 · Botas infantiles · Zapatería La Prodigiosa",
   description:
     "Botas infantiles Karemboo estilo montaña en tres colores, tallas 13 a 21.5. Zapatería La Prodigiosa, Morelia.",

@@ -1,7 +1,4 @@
-/** Prefijo con el que nginx publica la página (debe coincidir con basePath). */
-export const BASE = "/vitrina";
-
-export const img = (nombre: string) => `${BASE}/img/${nombre}`;
+export const img = (nombre: string) => `/img/${nombre}`;
 
 export const MODELO = "Karemboo 090";
 export const COLORES = ["Café/Beige", "Miel/Caqui", "Negro/Gris"] as const;
