@@ -43,19 +43,31 @@ h1, h2, h3 { font-family: var(--titulo); text-transform: uppercase; line-height:
 
 /* 2. Anatomía */
 .anatomia { background: radial-gradient(70% 60% at 50% 55%, #1a2029, #0b0e13); }
-.armado { position: absolute; left: 50%; top: 60%; width: min(78vw, 66vh, 700px); aspect-ratio: 1; transform: translate(-50%, -50%); }
-.armado img { position: absolute; left: 50%; top: 50%; height: auto; translate: -50% -50%; filter: drop-shadow(0 30px 40px #0009); }
-.armado .completa { width: 100%; }
-.armado .capa { opacity: 0; }
-.armado .cuerpo { width: 92%; }
-.armado .suela { width: 96%; }
-.armado .agujetas { width: 46%; }
+.armado { position: absolute; left: 50%; top: 57%; width: min(78vw, 66vh, 700px); aspect-ratio: 1; transform: translate(-50%, -50%); perspective: 1400px; }
+.armado img { filter: drop-shadow(0 30px 40px #0009); }
+.armado .completa { position: absolute; inset: 0; margin: auto; width: 100%; height: auto; z-index: 3; opacity: 0; }
+.halo { position: absolute; left: 50%; top: 50%; width: 150%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: radial-gradient(closest-side, #ff6a1355, #ff6a1311 55%, transparent 72%); opacity: 0; z-index: 0; pointer-events: none; }
+.onda { position: absolute; left: 50%; top: 50%; width: 60%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; border: 2px solid var(--naranja); box-shadow: 0 0 40px 6px #ff6a1388, inset 0 0 40px 4px #ff6a1344; opacity: 0; z-index: 1; pointer-events: none; }
+.pieza { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; z-index: 2; will-change: transform; pointer-events: none; }
+.pieza img { display: block; width: var(--ancho); height: auto; animation: flota 5.5s ease-in-out infinite; }
+.pieza.cuerpo { --ancho: 92%; }
+.pieza.suela { --ancho: 96%; }
+.pieza.agujetas { --ancho: 46%; }
+.pieza.cuerpo img { animation-duration: 6.4s; }
+.pieza.agujetas img { animation-duration: 4.6s; animation-delay: -1.2s; }
+@keyframes flota { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-1.6vh) rotate(1.2deg); } }
+.chispa { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #ffb066; box-shadow: 0 0 12px 3px #ff6a13cc; opacity: 0; z-index: 4; pointer-events: none; }
+.destello { position: absolute; inset: 0; z-index: 8; pointer-events: none; opacity: 0; background: radial-gradient(60% 60% at 50% 58%, #fff6e8, #ff9a4d 40%, #ff6a1300 75%); mix-blend-mode: screen; }
 .etiquetas { list-style: none; padding: 0; }
-.etiquetas li { position: absolute; max-width: min(36vw, 280px); font-size: clamp(12px, 1.7vw, 16px); line-height: 1.35; color: var(--tenue); padding-left: 14px; border-left: 2px solid var(--naranja); opacity: 0; z-index: 3; }
+.etiquetas li { position: absolute; max-width: min(21vw, 260px); font-size: clamp(12px, 1.7vw, 16px); line-height: 1.35; color: var(--tenue); opacity: 0; z-index: 5; }
 .etiquetas b { display: block; color: var(--texto); font-family: var(--titulo); text-transform: uppercase; font-size: 1.1em; }
-.et-cuerpo { left: 5vw; top: 30vh; }
-.et-agujetas { right: 5vw; top: 26vh; }
-.et-suela { left: 5vw; bottom: 14vh; }
+.etiquetas em { display: block; font-style: normal; font-family: var(--titulo); color: var(--naranja); font-size: 1.5em; letter-spacing: .05em; margin-bottom: 2px; }
+.etiquetas .linea { display: block; width: clamp(40px, 9vw, 120px); height: 2px; margin-bottom: 8px; background: linear-gradient(90deg, var(--naranja), transparent); transform-origin: left center; }
+.et-cuerpo { left: 3vw; top: 24vh; }
+.et-agujetas { right: 3vw; top: 22vh; text-align: right; }
+.et-agujetas .linea { margin-left: auto; transform-origin: right center; background: linear-gradient(270deg, var(--naranja), transparent); }
+.et-suela { left: 3vw; bottom: 12vh; }
+.cierre-anatomia { position: absolute; left: 0; right: 0; bottom: 9vh; text-align: center; font-family: var(--titulo); text-transform: uppercase; font-size: clamp(16px, 3vw, 34px); letter-spacing: .08em; color: var(--texto); opacity: 0; z-index: 5; }
 
 /* 3. Agarre */
 .agarre { background: #000; }
@@ -118,8 +130,8 @@ h1, h2, h3 { font-family: var(--titulo); text-transform: uppercase; line-height:
 .sin-anim .puerta, .sin-anim .pista { display: none; }
 .sin-anim .portada .bota, .sin-anim .armado, .sin-anim .p-bota, .sin-anim .fila, .sin-anim .frases { position: relative; inset: auto; left: auto; top: auto; transform: none; translate: none; margin: 0 auto; }
 .sin-anim .titulo-gigante, .sin-anim .subtitulo, .sin-anim .encabezado, .sin-anim .texto-sendero { position: relative; inset: auto; margin: 0 auto 24px; }
-.sin-anim .armado .capa, .sin-anim .etiquetas li, .sin-anim .frase { display: none; }
-.sin-anim .armado .completa { position: relative; left: auto; top: auto; transform: none; translate: none; }
+.sin-anim .pieza, .sin-anim .halo, .sin-anim .onda, .sin-anim .chispa, .sin-anim .destello, .sin-anim .cierre-anatomia, .sin-anim .etiquetas li, .sin-anim .frase { display: none; }
+.sin-anim .armado .completa { position: relative; left: auto; top: auto; transform: none; translate: none; opacity: 1; }
 .sin-anim .fila { width: 100%; flex-direction: column; }
 .sin-anim .color-panel { width: 100%; height: auto; }
 .sin-anim .color-panel h3 { position: relative; top: auto; }
@@ -127,7 +139,7 @@ h1, h2, h3 { font-family: var(--titulo); text-transform: uppercase; line-height:
 
 @media (max-width: 640px) {
   .titulo-gigante { top: 20vh; -webkit-text-stroke-width: 1.5px; }
-  .et-cuerpo { top: 24vh; left: 4vw; max-width: 42vw; }
-  .et-agujetas { top: 20vh; right: 4vw; max-width: 42vw; }
-  .et-suela { bottom: 12vh; max-width: 60vw; }
+  .et-cuerpo { top: 21vh; left: 4vw; max-width: 42vw; }
+  .et-agujetas { top: 17vh; right: 4vw; max-width: 42vw; }
+  .et-suela { bottom: 14vh; max-width: 60vw; }
 }

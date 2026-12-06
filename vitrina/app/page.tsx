@@ -51,22 +51,42 @@ export default function Pagina() {
         <section className="escena anatomia" id="anatomia">
           <h2 className="encabezado">Por dentro de la bota</h2>
           <div className="armado">
-            <img className="completa" src={img("bota-cafe.webp")} alt="" loading="lazy" decoding="async" />
-            <img className="capa suela" src={img("capa-suela.webp")} alt="Suela con tacos" loading="lazy" decoding="async" />
-            <img className="capa cuerpo" src={img("capa-cuerpo.webp")} alt="Cuerpo de la bota con malla y costuras" loading="lazy" decoding="async" />
-            <img className="capa agujetas" src={img("capa-agujetas.webp")} alt="Agujetas" loading="lazy" decoding="async" />
+            <div className="halo" />
+            <div className="onda o1" />
+            <div className="onda o2" />
+            <img className="completa" src={img("bota-cafe.webp")} alt="Bota Karemboo 090 completa" loading="lazy" decoding="async" />
+            <div className="pieza suela">
+              <img src={img("capa-suela.webp")} alt="Suela con tacos" loading="lazy" decoding="async" />
+            </div>
+            <div className="pieza cuerpo">
+              <img src={img("capa-cuerpo.webp")} alt="Cuerpo de la bota con malla y costuras" loading="lazy" decoding="async" />
+            </div>
+            <div className="pieza agujetas">
+              <img src={img("capa-agujetas.webp")} alt="Agujetas" loading="lazy" decoding="async" />
+            </div>
+            {Array.from({ length: 30 }, (_, i) => (
+              <span className="chispa" key={i} />
+            ))}
           </div>
           <ul className="etiquetas">
             <li className="et-cuerpo">
+              <i className="linea" />
+              <em>01</em>
               <b>Cuerpo</b> con costuras reforzadas y ventanas de malla
             </li>
             <li className="et-agujetas">
+              <i className="linea" />
+              <em>02</em>
               <b>Agujetas</b> con ojillos y tirador trasero para calzarla fácil
             </li>
             <li className="et-suela">
+              <i className="linea" />
+              <em>03</em>
               <b>Suela</b> gruesa con relieve
             </li>
           </ul>
+          <p className="cierre-anatomia">Cada detalle, en su lugar.</p>
+          <div className="destello" aria-hidden="true" />
         </section>
 
         {/* 3. Suela y agarre */}
