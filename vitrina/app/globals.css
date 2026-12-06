@@ -31,6 +31,9 @@ h1, h2, h3 { font-family: var(--titulo); text-transform: uppercase; line-height:
 .portada .fondo { opacity: .75; transform-origin: 50% 60%; }
 .portada::after { content: ""; position: absolute; inset: 0; background: radial-gradient(60% 50% at 50% 55%, #ff6a1333, transparent 70%), linear-gradient(#0b0e1388, #0b0e13); z-index: 0; }
 .titulo-gigante { position: absolute; left: 0; right: 0; top: 16vh; text-align: center; font-size: clamp(44px, 14.2vw, 230px); letter-spacing: -.04em; color: transparent; -webkit-text-stroke: 2px #ffffffcc; z-index: 7; pointer-events: none; white-space: nowrap; }
+.titulo-gigante .tg { display: block; }
+.titulo-gigante .relleno { position: absolute; inset: 0; -webkit-text-stroke: 0; color: transparent; background-size: var(--z, 140%) auto; background-position: var(--p, 0%) 50%; -webkit-background-clip: text; background-clip: text; }
+.titulo-gigante .r2, .titulo-gigante .r3 { clip-path: inset(0% 100% 0% 0%); }
 .portada .bota { position: absolute; left: 50%; top: 52%; width: min(92vw, 78vh, 980px); height: auto; translate: -50% -50%; z-index: 2; filter: drop-shadow(0 40px 50px #000a); }
 .subtitulo { position: absolute; left: 0; right: 0; bottom: 12vh; text-align: center; font-size: clamp(14px, 2.4vw, 22px); letter-spacing: .12em; text-transform: uppercase; color: var(--tenue); z-index: 7; }
 .subtitulo b { color: var(--naranja); }
@@ -92,9 +95,9 @@ h1, h2, h3 { font-family: var(--titulo); text-transform: uppercase; line-height:
 .tinte { position: absolute; inset: 0; background: radial-gradient(70% 70% at 50% 60%, var(--tinte), #0b0e13); z-index: 0; }
 .fila { position: absolute; inset: 0; width: 300vw; display: flex; z-index: 1; }
 .color-panel { width: 100vw; height: 100%; position: relative; display: grid; place-items: center; }
-.color-panel h3 { position: absolute; top: 24vh; left: 0; right: 0; text-align: center; font-size: clamp(54px, 15vw, 220px); color: #ffffff22; -webkit-text-stroke: 1.5px #ffffff2e; letter-spacing: -.04em; white-space: nowrap; }
+.color-panel h3 { position: absolute; top: 24vh; left: 0; right: 0; text-align: center; font-size: clamp(54px, 15vw, 220px); color: transparent; -webkit-text-stroke: 1.5px #ffffff40; background-image: var(--tex); background-size: var(--z, 160%) auto; background-position: var(--p, 0%) 50%; -webkit-background-clip: text; background-clip: text; letter-spacing: -.04em; white-space: nowrap; }
 /* Copia del texto por delante de la bota: se mezcla con ella y se ve a través, como un cristal */
-.color-panel h3.frente { z-index: 2; color: #ffffff47; -webkit-text-stroke: 2px #ffffffd9; mix-blend-mode: overlay; text-shadow: 0 0 40px #ffffff55; pointer-events: none; }
+.color-panel h3.frente { z-index: 2; opacity: .55; -webkit-text-stroke: 2px #ffffffd9; pointer-events: none; }
 .color-panel h3 small { font-size: .38em; }
 .color-panel img { position: relative; z-index: 1; width: min(92vw, 70vh, 820px); height: auto; margin-top: 12vh; filter: drop-shadow(0 40px 50px #000a); }
 .puntos { position: absolute; left: 0; right: 0; bottom: calc(6vh + env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 10px; z-index: 3; }
@@ -141,6 +144,7 @@ h1, h2, h3 { font-family: var(--titulo); text-transform: uppercase; line-height:
 .sin-anim .escena { height: auto; min-height: 70vh; padding: 14vh 0 8vh; }
 .sin-anim .puerta, .sin-anim .pista { display: none; }
 .sin-anim .portada .bota, .sin-anim .armado, .sin-anim .p-bota, .sin-anim .fila, .sin-anim .frases { position: relative; inset: auto; left: auto; top: auto; transform: none; translate: none; margin: 0 auto; }
+.sin-anim .titulo-gigante .r2, .sin-anim .titulo-gigante .r3 { display: none; }
 .sin-anim .titulo-gigante, .sin-anim .subtitulo, .sin-anim .encabezado, .sin-anim .texto-sendero { position: relative; inset: auto; margin: 0 auto 24px; }
 .sin-anim .rx-etiqueta, .sin-anim .pieza, .sin-anim .halo, .sin-anim .onda, .sin-anim .chispa, .sin-anim .destello, .sin-anim .cierre-anatomia, .sin-anim .etiquetas li, .sin-anim .frase { display: none; }
 .sin-anim .armado .completa { position: relative; left: auto; top: auto; transform: none; translate: none; opacity: 1; }

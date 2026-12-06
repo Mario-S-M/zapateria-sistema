@@ -1,9 +1,11 @@
 /* eslint-disable @next/next/no-img-element -- las imágenes ya vienen optimizadas en WebP */
 import Efectos from "@/components/Efectos";
 import Pedido from "@/components/Pedido";
+import type { CSSProperties } from "react";
 import { COLORES, img } from "@/lib/config";
 
 const COLOR_IMG = ["bota-cafe.webp", "bota-miel.webp", "bota-negro.webp"];
+const COLOR_TEX = ["tex-cafe.webp", "tex-miel.webp", "tex-negro.webp"];
 const COLOR_ALT = [
   "Karemboo 090 café y beige con detalles naranja",
   "Karemboo 090 miel y caqui con detalles amarillos",
@@ -27,7 +29,10 @@ export default function Pagina() {
         <section className="escena portada" id="portada">
           <img className="fondo" src={img("sendero-lejos.webp")} alt="" decoding="async" />
           <h1 className="titulo-gigante" aria-label="Karemboo">
-            KAREMBOO
+            <span className="tg base" aria-hidden="true">KAREMBOO</span>
+            <span className="tg relleno r1" aria-hidden="true" style={{ backgroundImage: `url(${img("sendero-lejos.webp")})` }}>KAREMBOO</span>
+            <span className="tg relleno r2" aria-hidden="true" style={{ backgroundImage: `url(${img("tex-cafe.webp")})` }}>KAREMBOO</span>
+            <span className="tg relleno r3" aria-hidden="true" style={{ backgroundImage: `url(${img("macro-suela.webp")})` }}>KAREMBOO</span>
           </h1>
           <img
             className="bota"
@@ -122,12 +127,12 @@ export default function Pagina() {
               const [principal, resto] = color.split("/");
               return (
                 <article className="color-panel" key={color}>
-                  <h3>
+                  <h3 style={{ "--tex": `url(${img(COLOR_TEX[i])})` } as CSSProperties}>
                     {principal}
                     <small>/{resto}</small>
                   </h3>
                   <img src={img(COLOR_IMG[i])} alt={COLOR_ALT[i]} loading="lazy" decoding="async" />
-                  <h3 className="frente" aria-hidden="true">
+                  <h3 className="frente" aria-hidden="true" style={{ "--tex": `url(${img(COLOR_TEX[i])})` } as CSSProperties}>
                     {principal}
                     <small>/{resto}</small>
                   </h3>

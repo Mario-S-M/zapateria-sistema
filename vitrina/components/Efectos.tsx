@@ -43,6 +43,12 @@ export default function Efectos() {
         .fromTo(".portada .bota", { y: "34vh", scale: 0.5, rotate: -10, opacity: 0 }, { y: 0, scale: 1, rotate: 0, opacity: 1, duration: 1 }, 0)
         .fromTo(".portada .fondo", { scale: 1.3 }, { scale: 1, duration: 1.4 }, 0)
         .fromTo(".titulo-gigante", { scale: 1.3, opacity: 0.2 }, { scale: 1, opacity: 1, duration: 1 }, 0)
+        // Letras rellenas de imagen: el relleno se mueve y cambia con el scroll
+        .fromTo(".tg.r1", { "--p": "0%", "--z": "150%" }, { "--p": "100%", "--z": "112%", duration: 1.4 }, 0)
+        .fromTo(".tg.r2", { "--p": "100%", "--z": "140%" }, { "--p": "0%", "--z": "108%", duration: 1.4 }, 0.2)
+        .fromTo(".tg.r3", { "--p": "0%", "--z": "140%" }, { "--p": "100%", "--z": "108%", duration: 1.4 }, 0.5)
+        .fromTo(".tg.r2", { clipPath: "inset(0% 100% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 0.45, ease: "power2.inOut" }, 0.4)
+        .fromTo(".tg.r3", { clipPath: "inset(0% 100% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 0.45, ease: "power2.inOut" }, 0.95)
         .to(".puerta.izq", { xPercent: -102, duration: 0.8 }, 0.1)
         .to(".puerta.der", { xPercent: 102, duration: 0.8 }, 0.1)
         .to(".pista", { opacity: 0, duration: 0.2 }, 0)
@@ -168,7 +174,7 @@ export default function Efectos() {
         .to(".colores", { "--tinte": tintes[1], duration: 1 }, 0)
         .to(".colores", { "--tinte": tintes[2], duration: 1 }, 1)
         .fromTo(".color-panel img", { rotate: -6 }, { rotate: 6, duration: 2 }, 0)
-        .fromTo(".color-panel h3", { xPercent: -14 }, { xPercent: 14, duration: 2 }, 0);
+        .fromTo(".color-panel h3", { xPercent: -6, "--p": "0%", "--z": "180%" }, { xPercent: 6, "--p": "100%", "--z": "112%", duration: 2 }, 0);
 
       /* 5. Sendero: tres capas de parallax y la bota cruzando */
       gsap
