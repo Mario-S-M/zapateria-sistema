@@ -127,6 +127,10 @@ export default function Pagina() {
                     <small>/{resto}</small>
                   </h3>
                   <img src={img(COLOR_IMG[i])} alt={COLOR_ALT[i]} loading="lazy" decoding="async" />
+                  <h3 className="frente" aria-hidden="true">
+                    {principal}
+                    <small>/{resto}</small>
+                  </h3>
                 </article>
               );
             })}

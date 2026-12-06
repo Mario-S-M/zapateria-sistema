@@ -167,7 +167,8 @@ export default function Efectos() {
         .to(".fila", { xPercent: -(100 * (COLORES.length - 1)) / COLORES.length, duration: 2 }, 0)
         .to(".colores", { "--tinte": tintes[1], duration: 1 }, 0)
         .to(".colores", { "--tinte": tintes[2], duration: 1 }, 1)
-        .fromTo(".color-panel img", { rotate: -6 }, { rotate: 6, duration: 2 }, 0);
+        .fromTo(".color-panel img", { rotate: -6 }, { rotate: 6, duration: 2 }, 0)
+        .fromTo(".color-panel h3", { xPercent: -14 }, { xPercent: 14, duration: 2 }, 0);
 
       /* 5. Sendero: tres capas de parallax y la bota cruzando */
       gsap
