@@ -18,8 +18,8 @@ export const WHATSAPP = {
   unirse: process.env.NEXT_PUBLIC_WHATSAPP_UNIRSE ?? "",
 };
 
-export const mensajePedido = (color: string, talla: number) =>
-  `Hola, me interesa la bota ${MODELO} color ${color} talla ${talla}`;
+/** La talla y el precio los contesta el bot de WhatsApp: aquí solo se elige la bota. */
+export const mensajePedido = (color: string) => `Hola, me interesa la bota ${MODELO} color ${color}`;
 
-export const enlaceWhatsApp = (color: string, talla: number) =>
-  `https://wa.me/${WHATSAPP.numero}?text=${encodeURIComponent(mensajePedido(color, talla))}`;
+export const enlaceWhatsApp = (color: string) =>
+  `https://wa.me/${WHATSAPP.numero}?text=${encodeURIComponent(mensajePedido(color))}`;

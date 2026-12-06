@@ -155,6 +155,29 @@ export function respuestaProducto(
     );
   }
 
+  if (color) {
+    // Llegó solo el color (por ejemplo desde la página): se dicen sus tallas y se pregunta la talla.
+    const tallas =
+      ficha.porColor
+        .find((c) => c.color === color)
+        ?.tallas.map((t) => t.talla) ?? [];
+    if (!tallas.length) {
+      return linea(
+        `Por ahora no tenemos ${color}. Colores disponibles: ${ficha.colores.join(', ') || 'ninguno'}.`,
+      );
+    }
+    const costos = [
+      ...new Set(tallas.map((t) => precioParaTalla(t, rangos, precioBase))),
+    ];
+    const rangoColor =
+      costos.length > 1
+        ? `${pesos(Math.min(...costos))} a ${pesos(Math.max(...costos))} según la talla`
+        : pesos(costos[0]);
+    return linea(
+      `Sí tenemos ${color} 👌\nPrecio: ${rangoColor}.\nTallas (MX): ${resumirTallas(tallas)}.\n¿Qué talla buscas? Con eso te confirmo existencias. 📍 ${DIRECCION}`,
+    );
+  }
+
   const precios = [...new Set(ficha.precios.map((p) => p.precio))];
   const rango =
     precios.length > 1

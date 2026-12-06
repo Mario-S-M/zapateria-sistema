@@ -78,6 +78,16 @@ describe('consulta de WhatsApp', () => {
     expect(r).toContain('Tallas disponibles: 15');
   });
 
+  it('con solo el color dice sus tallas y pregunta la talla', () => {
+    const r = dar('Hola, me interesa la bota Karemboo 090 color Negro/Gris');
+    expect(r).toContain('Sí tenemos Negro/Gris');
+    expect(r).toContain('Tallas (MX): 18');
+    expect(r).toContain('¿Qué talla buscas?');
+    expect(dar('karemboo 090 color rojo')).toContain(
+      'Colores: Cafe/Beige, Negro/Gris',
+    );
+  });
+
   it('sin talla resume precios, colores y tallas', () => {
     const r = dar('karemboo 090');
     expect(r).toContain('Colores: Cafe/Beige, Negro/Gris');
