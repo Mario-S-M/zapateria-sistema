@@ -15,6 +15,7 @@ const NOMBRES: Record<string, string> = {
   marcas: 'marca',
   inversionistas: 'inversionista',
   publicaciones: 'publicación',
+  whatsapp: 'whatsapp',
   grupos: 'grupo',
   programacion: 'programación',
   upload: 'foto',

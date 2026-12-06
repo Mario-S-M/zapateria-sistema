@@ -54,6 +54,9 @@ services:
       # Borradores con IA mientras quede cuota gratuita
       BORRADORES_AUTO: ${BORRADORES_AUTO:-false}
       IA_RESERVA: ${IA_RESERVA:-0}
+      # Bot de WhatsApp (Twilio): el webhook valida la firma con este token
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_WEBHOOK_URL: ${TWILIO_WEBHOOK_URL:-}
       # Respaldo local (ver ia-local/README.md)
       OLLAMA_URL: ${OLLAMA_URL:-}
       OLLAMA_TOKEN: ${OLLAMA_TOKEN:-}

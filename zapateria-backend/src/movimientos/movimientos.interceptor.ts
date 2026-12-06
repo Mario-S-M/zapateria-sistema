@@ -23,8 +23,12 @@ export class MovimientosInterceptor implements NestInterceptor {
   intercept(ctx: ExecutionContext, next: CallHandler): Observable<unknown> {
     const req = ctx.switchToHttp().getRequest<PeticionConSesion>();
     const ruta = req.originalUrl ?? req.url;
-    // El MCP del asesor es de solo lectura aunque use POST.
-    if (!MUTACIONES.includes(req.method) || /^\/(api\/)?mcp\b/.test(ruta)) {
+    // El MCP del asesor es de solo lectura aunque use POST; los mensajes de WhatsApp son de
+    // clientes: no se guardan ni sus números ni lo que escriben.
+    if (
+      !MUTACIONES.includes(req.method) ||
+      /^\/(api\/)?(mcp|whatsapp)\b/.test(ruta)
+    ) {
       return next.handle();
     }
     const d = describir(req.method, ruta);

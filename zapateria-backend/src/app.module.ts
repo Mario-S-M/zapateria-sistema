@@ -31,6 +31,7 @@ import { UsoIa } from './entities/uso-ia.entity';
 import { Grupo } from './entities/grupo.entity';
 import { Programacion } from './entities/programacion.entity';
 import { GruposModule } from './grupos/grupos.module';
+import { WhatsappModule } from './whatsapp/whatsapp.module';
 import { Usuario } from './entities/usuario.entity';
 import { Dispositivo } from './entities/dispositivo.entity';
 import { Movimiento } from './entities/movimiento.entity';
@@ -99,6 +100,7 @@ import { PublicacionModule } from './publicacion/publicacion.module';
     AgenteModule,
     PublicacionModule,
     GruposModule,
+    WhatsappModule,
     MovimientosModule,
     AuthModule,
     EnviosModule,
