@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -11,20 +12,32 @@ import {
   respuestaVarios,
   SIN_RESULTADO,
 } from './consulta';
+import { ClienteIa, OpenAiRedactor, respuestaConfiable } from './ia';
 
 const MAX_TEXTO = 600;
+/** Mensajes con IA por cliente y hora: tope para que nadie gaste el saldo. */
+const MAX_IA_POR_HORA = 15;
 
 /** Contesta por WhatsApp con las existencias y precios reales de la tienda. */
 @Injectable()
 export class WhatsappService {
   private readonly logger = new Logger(WhatsappService.name);
+  private readonly usos = new Map<string, { n: number; desde: number }>();
+  /** Se arma con OPENAI_API_KEY y WHATSAPP_IA=true; sin eso contesta solo el sistema. */
+  ia: ClienteIa | null =
+    process.env.OPENAI_API_KEY && process.env.WHATSAPP_IA === 'true'
+      ? new OpenAiRedactor(
+          process.env.OPENAI_API_KEY,
+          process.env.OPENAI_MODEL || 'gpt-5-nano',
+        )
+      : null;
 
   constructor(
     @InjectRepository(Zapato) private zapatos: Repository<Zapato>,
     @InjectRepository(Inventario) private inventario: Repository<Inventario>,
   ) {}
 
-  async responder(mensaje: string): Promise<string> {
+  async responder(mensaje: string, remitente = ''): Promise<string> {
     const texto = mensaje.trim().slice(0, MAX_TEXTO);
     if (!texto) return AYUDA;
     try {
@@ -56,11 +69,41 @@ export class WhatsappService {
         rangos,
         base,
       );
-      return respuestaProducto(zapato, ficha, rangos, base, texto);
+      const datos = respuestaProducto(zapato, ficha, rangos, base, texto);
+      return await this.pulir(datos, texto, remitente);
     } catch (e) {
       // Sin detalles ni mensajes del cliente en el registro.
       this.logger.error(`Consulta de WhatsApp: ${(e as Error).message}`);
       return 'Tuvimos un problema para consultar las existencias. Intenta de nuevo en un momento o visítanos en tienda.';
     }
+  }
+
+  /** La IA da naturalidad a la respuesta del sistema; si inventa algo, se manda la del sistema. */
+  private async pulir(datos: string, mensaje: string, remitente: string) {
+    if (!this.ia || !this.permitirIa(remitente)) return datos;
+    try {
+      const texto = await this.ia.redactar(datos, mensaje);
+      if (texto && respuestaConfiable(texto, datos, mensaje)) return texto;
+      this.logger.warn(
+        'Respuesta de la IA descartada: no coincide con los datos',
+      );
+    } catch (e) {
+      this.logger.warn(`IA no disponible: ${(e as Error).message}`);
+    }
+    return datos;
+  }
+
+  /** Cuenta por cliente (solo un resumen del número, nunca el número) y por hora. */
+  private permitirIa(remitente: string) {
+    const id = createHash('sha256')
+      .update(remitente || 'anonimo')
+      .digest('hex');
+    const ahora = Date.now();
+    for (const [k, v] of this.usos)
+      if (ahora - v.desde > 3600000) this.usos.delete(k);
+    const u = this.usos.get(id) ?? { n: 0, desde: ahora };
+    u.n++;
+    this.usos.set(id, u);
+    return u.n <= MAX_IA_POR_HORA;
   }
 }

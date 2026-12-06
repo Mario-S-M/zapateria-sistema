@@ -5,6 +5,7 @@ import {
   leerTalla,
   respuestaProducto,
 } from './consulta';
+import { respuestaConfiable } from './ia';
 import { firmaTwilio, firmaValida, twiml } from './firma';
 
 const URL = 'https://aragorn-system.com/api/whatsapp/webhook';
@@ -92,5 +93,38 @@ describe('consulta de WhatsApp', () => {
     const r = dar('karemboo 090');
     expect(r).toContain('Colores: Cafe/Beige, Negro/Gris');
     expect(r).toContain('Tallas (MX): 15, 18');
+  });
+});
+
+describe('IA con datos verificados', () => {
+  const datos =
+    '*Karemboo 090*\nPrecio: $358 a $378 según la talla.\nTallas (MX): 13 a 21.5.\n📍 Plan de Ayala 700';
+  const mensaje = 'Hola, quiero las karemboo 090';
+
+  it('acepta una redacción que usa solo los datos', () => {
+    expect(
+      respuestaConfiable(
+        '¡Hola! Las Karemboo 090 cuestan de $358 a $378 según la talla (13 a 21.5). ¿Qué talla buscas?',
+        datos,
+        mensaje,
+      ),
+    ).toBe(true);
+  });
+
+  it('descarta precios, tallas o promesas inventadas', () => {
+    expect(
+      respuestaConfiable('Cuestan $299 y hay talla 25.', datos, mensaje),
+    ).toBe(false);
+    expect(
+      respuestaConfiable(
+        'Hoy tienen descuento del 10%, ven a verlas.',
+        datos,
+        mensaje,
+      ),
+    ).toBe(false);
+    expect(
+      respuestaConfiable('Hacemos envíos a todo México.', datos, mensaje),
+    ).toBe(false);
+    expect(respuestaConfiable('ok', datos, mensaje)).toBe(false);
   });
 });

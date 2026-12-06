@@ -40,6 +40,8 @@ export class WhatsappController {
     if (!firmaValida(token, this.urlWebhook(), cuerpo ?? {}, firma)) {
       throw new ForbiddenException('Firma inválida');
     }
-    return twiml(await this.whatsapp.responder(cuerpo?.Body ?? ''));
+    return twiml(
+      await this.whatsapp.responder(cuerpo?.Body ?? '', cuerpo?.From ?? ''),
+    );
   }
 }

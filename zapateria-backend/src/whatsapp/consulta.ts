@@ -141,7 +141,7 @@ export function respuestaProducto(
     if (hay.length) {
       return linea(
         `✅ Sí tenemos talla ${talla}${color ? ` en ${color}` : ` en: ${hay.map((c) => c.color).join(', ')}`}.\n` +
-          `Precio: ${precio} el par.\n📍 Visítanos: ${DIRECCION}.\n¿Te la apartamos? Responde «sí».`,
+          `Precio: ${precio} el par.\n📍 Visítanos: ${DIRECCION}.\nPasa por ella a la tienda o escríbenos aquí.`,
       );
     }
     const otras = (color ? lineas : ficha.porColor).flatMap((c) =>
