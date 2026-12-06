@@ -18,6 +18,11 @@ cd "$ROOT"
 echo "▶ Flutter web (build nativo, es independiente de la arquitectura)"
 (cd zapateria_flutter && flutter build web --release)
 
+echo "▶ Vitrina (Next.js, exportación estática) → /vitrina/ dentro del sitio"
+(cd vitrina && npm ci --no-audit --no-fund && npm run build)
+rm -rf zapateria_flutter/build/web/vitrina
+cp -R vitrina/out zapateria_flutter/build/web/vitrina
+
 echo "▶ Imagen backend ($PLATFORM)"
 docker buildx build --platform "$PLATFORM" --load \
   -t "${PROJECT}-backend" zapateria-backend
