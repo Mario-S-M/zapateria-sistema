@@ -73,6 +73,34 @@ describe('características de los calzados', () => {
     expect(limpiarCaracteristicas('x')).toEqual([]);
   });
 
+  it('quita las etiquetas contradictorias (pantufla con tacón y agujetas)', () => {
+    const r = limpiarCaracteristicas([
+      'informal',
+      'descanso',
+      'plano',
+      'cerrado',
+      'tacon',
+      'abierto',
+      'agujetas',
+      'velcro',
+      'fresco',
+      'abrigador',
+      'piel',
+      'textil',
+      'hule',
+    ]);
+    expect(r).toEqual([
+      'informal',
+      'descanso',
+      'plano',
+      'cerrado',
+      'agujetas',
+      'fresco',
+      'piel',
+      'textil',
+    ]);
+  });
+
   it('lee el JSON aunque venga envuelto en texto', () => {
     expect(
       interpretarCaracteristicas(
