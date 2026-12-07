@@ -6,6 +6,14 @@ import {
   respuestaProducto,
 } from './consulta';
 import { respuestaConfiable } from './ia';
+import { AgrupadorMensajes } from './agrupar';
+import { mostrarEscribiendo } from './escribiendo';
+import {
+  conPresentacion,
+  Conversaciones,
+  PRESENTACION,
+  tipoDeMensaje,
+} from './presentacion';
 import { firmaTwilio, firmaValida, twiml } from './firma';
 
 const URL = 'https://aragorn-system.com/api/whatsapp/webhook';
@@ -133,5 +141,134 @@ describe('IA con datos verificados', () => {
       ),
     ).toBe(false);
     expect(respuestaConfiable('ok', datos, mensaje)).toBe(false);
+  });
+});
+
+describe('agrupar mensajes seguidos', () => {
+  it('varios mensajes casi juntos se contestan una sola vez, con todo el texto', async () => {
+    const a = new AgrupadorMensajes(40);
+    const [r1, r2, r3] = await Promise.all([
+      a.juntar('cliente', 'Hola'),
+      a.juntar('cliente', 'Karemboo 090'),
+      a.juntar('cliente', 'talla 16 café'),
+    ]);
+    expect([r1, r2, r3].filter((r) => r !== null)).toEqual([
+      'Hola\nKaremboo 090\ntalla 16 café',
+    ]);
+    expect(r3).not.toBeNull();
+  });
+
+  it('mensajes separados en el tiempo se contestan por separado', async () => {
+    const a = new AgrupadorMensajes(20);
+    expect(await a.juntar('cliente', 'Hola')).toBe('Hola');
+    expect(await a.juntar('cliente', 'Karemboo 090')).toBe('Karemboo 090');
+  });
+
+  it('cada cliente tiene su propio grupo', async () => {
+    const a = new AgrupadorMensajes(30);
+    const [x, y] = await Promise.all([
+      a.juntar('uno', 'precio'),
+      a.juntar('otro', 'tallas'),
+    ]);
+    expect(x).toBe('precio');
+    expect(y).toBe('tallas');
+  });
+
+  it('con espera 0 contesta de inmediato', async () => {
+    expect(await new AgrupadorMensajes(0).juntar('c', 'hola')).toBe('hola');
+  });
+
+  it('la respuesta vacía no manda ningún mensaje', () => {
+    expect(twiml('')).toBe(
+      '<?xml version="1.0" encoding="UTF-8"?><Response></Response>',
+    );
+  });
+});
+
+describe('presentación del bot', () => {
+  it('distingue un saludo de una pregunta directa', () => {
+    for (const t of [
+      'Hola',
+      'hola!!',
+      'Buenas tardes',
+      'Buenos días',
+      'Hola, buenas noches',
+      'ayuda',
+      'menú',
+      '¿Qué tal?',
+      '',
+    ])
+      expect(tipoDeMensaje(t)).toBe('saludo');
+    for (const t of [
+      'Karemboo 090 talla 16 café',
+      'Hola, ¿tienen la talla 16?',
+      'Hola\nKaremboo 090',
+      '¿Cuánto cuestan las botas?',
+      'Hola, me interesa una bota negra',
+    ])
+      expect(tipoDeMensaje(t)).toBe('consulta');
+  });
+
+  it('el primer mensaje siempre se presenta', () => {
+    const saludo = conPresentacion('saludo', '');
+    expect(saludo).toContain(PRESENTACION);
+    expect(saludo).toContain('Karemboo 090');
+    const consulta = conPresentacion('consulta', 'Sí tenemos la talla 16.');
+    expect(consulta.startsWith(PRESENTACION)).toBe(true);
+    expect(consulta).toContain('Sí tenemos la talla 16.');
+  });
+
+  it('solo es nueva la primera vez o tras mucho tiempo sin escribir', () => {
+    const c = new Conversaciones(1000);
+    expect(c.registrar('a', 0)).toBe(true);
+    expect(c.registrar('a', 500)).toBe(false);
+    expect(c.registrar('b', 600)).toBe(true);
+    expect(c.registrar('a', 1400)).toBe(false);
+    expect(c.registrar('a', 3000)).toBe(true);
+  });
+});
+
+describe('indicador «escribiendo…»', () => {
+  const cuenta = 'AC' + 'a'.repeat(32);
+  const mensaje = 'SM' + 'b'.repeat(32);
+  afterEach(() => jest.restoreAllMocks());
+
+  it('llama a Twilio con el mensaje del cliente', async () => {
+    const f = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(new Response('{"success":true}', { status: 200 }));
+    await mostrarEscribiendo(cuenta, 'token', mensaje);
+    expect(f).toHaveBeenCalledTimes(1);
+    const [url, op] = f.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://messaging.twilio.com/v3/Indicators/Typing.json');
+    expect(JSON.parse(op.body as string)).toEqual({
+      channel: 'WHATSAPP',
+      messageId: mensaje,
+    });
+    expect((op.headers as Record<string, string>).Authorization).toBe(
+      'Basic ' + Buffer.from(`${cuenta}:token`).toString('base64'),
+    );
+  });
+
+  it('no llama a Twilio con datos incompletos o raros', async () => {
+    const f = jest.spyOn(global, 'fetch');
+    await mostrarEscribiendo(undefined, 'token', mensaje);
+    await mostrarEscribiendo(cuenta, undefined, mensaje);
+    await mostrarEscribiendo(cuenta, 'token', 'SM123');
+    await mostrarEscribiendo('otra', 'token', mensaje);
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it('si Twilio falla, no lanza error', async () => {
+    jest.spyOn(global, 'fetch').mockRejectedValue(new Error('sin red'));
+    await expect(
+      mostrarEscribiendo(cuenta, 'token', mensaje),
+    ).resolves.toBeUndefined();
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(new Response('no', { status: 500 }));
+    await expect(
+      mostrarEscribiendo(cuenta, 'token', mensaje),
+    ).resolves.toBeUndefined();
   });
 });

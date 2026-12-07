@@ -61,6 +61,8 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5-nano}
       WHATSAPP_IA: ${WHATSAPP_IA:-false}
+      WHATSAPP_ESPERA_MS: ${WHATSAPP_ESPERA_MS:-4000}
+      WHATSAPP_ESCRIBIENDO: ${WHATSAPP_ESCRIBIENDO:-true}
       # Respaldo local (ver ia-local/README.md)
       OLLAMA_URL: ${OLLAMA_URL:-}
       OLLAMA_TOKEN: ${OLLAMA_TOKEN:-}

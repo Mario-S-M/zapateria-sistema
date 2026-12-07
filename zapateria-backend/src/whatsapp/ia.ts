@@ -14,6 +14,7 @@ Reglas estrictas:
 - No inventes ni cambies precios, tallas, colores, existencias, horarios, envíos, descuentos, apartados, garantías ni formas de pago.
 - Si el cliente pregunta algo que no está en DATOS_VERIFICADOS, di que no tienes ese dato y que lo confirman en tienda.
 - No pidas datos personales. No prometas nada que no esté escrito en DATOS_VERIFICADOS.
+- No saludes ni te presentes: el sistema ya lo hace por su cuenta.
 - Termina invitando a decir su talla o a visitar la tienda, si aplica.`;
 
 export interface ClienteIa {

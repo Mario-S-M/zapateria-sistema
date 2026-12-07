@@ -9,13 +9,13 @@ export const TALLAS = Array.from({ length: 18 }, (_, i) => 13 + i * 0.5);
 export const precioDe = (talla: number) => (talla <= 14.5 ? 358 : talla <= 17.5 ? 368 : 378);
 
 /**
- * WhatsApp del bot. Con el sandbox de Twilio, `unirse` es el código «join …» de la
- * cuenta: quien lo manda por primera vez queda unido. Con un número real verificado
- * se deja vacío.
+ * WhatsApp del bot: número propio de la tienda en Twilio (+1 978 788 1580), así que el
+ * cliente escribe directo. Con el sandbox de Twilio habría que poner en `unirse` el código
+ * «join …» de la cuenta (variable NEXT_PUBLIC_WHATSAPP_CODIGO_SANDBOX) y el número 14155238886.
  */
 export const WHATSAPP = {
-  numero: process.env.NEXT_PUBLIC_WHATSAPP_NUMERO ?? "14155238886",
-  unirse: process.env.NEXT_PUBLIC_WHATSAPP_UNIRSE ?? "",
+  numero: process.env.NEXT_PUBLIC_WHATSAPP_NUMERO ?? "19787881580",
+  unirse: process.env.NEXT_PUBLIC_WHATSAPP_CODIGO_SANDBOX ?? "",
 };
 
 /** La talla y el precio los contesta el bot de WhatsApp: aquí solo se elige la bota. */

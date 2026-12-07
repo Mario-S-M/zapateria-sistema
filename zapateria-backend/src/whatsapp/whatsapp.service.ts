@@ -5,6 +5,8 @@ import { Repository } from 'typeorm';
 import { Inventario } from '../entities/inventario.entity';
 import { Zapato } from '../entities/zapato.entity';
 import { armarFicha } from '../publicacion/ficha';
+import { AgrupadorMensajes } from './agrupar';
+import { conPresentacion, Conversaciones, tipoDeMensaje } from './presentacion';
 import {
   AYUDA,
   buscarModelos,
@@ -32,10 +34,37 @@ export class WhatsappService {
         )
       : null;
 
+  /** Quién escribió hace poco: el primer mensaje de cada conversación lleva presentación. */
+  private readonly conversaciones = new Conversaciones();
+
+  /** Segundos que se espera por más mensajes del mismo cliente antes de contestar (0 = no agrupar). */
+  private readonly agrupador = new AgrupadorMensajes(
+    Number(process.env.WHATSAPP_ESPERA_MS ?? 4000),
+  );
+
   constructor(
     @InjectRepository(Zapato) private zapatos: Repository<Zapato>,
     @InjectRepository(Inventario) private inventario: Repository<Inventario>,
   ) {}
+
+  /**
+   * Punto de entrada del webhook: junta los mensajes seguidos del mismo cliente y contesta una
+   * sola vez. Devuelve '' cuando otro mensaje más nuevo del cliente contestará por éste.
+   */
+  async recibir(mensaje: string, remitente = ''): Promise<string> {
+    const clave = createHash('sha256')
+      .update(remitente || 'anonimo')
+      .digest('hex');
+    const juntos = await this.agrupador.juntar(clave, mensaje.trim());
+    if (juntos === null) return '';
+
+    // Primer mensaje de la conversación: siempre se presenta, según sea saludo o pregunta directa.
+    const esNueva = this.conversaciones.registrar(clave);
+    const tipo = tipoDeMensaje(juntos);
+    if (esNueva && tipo === 'saludo') return conPresentacion('saludo', '');
+    const respuesta = await this.responder(juntos, remitente);
+    return esNueva ? conPresentacion('consulta', respuesta) : respuesta;
+  }
 
   async responder(mensaje: string, remitente = ''): Promise<string> {
     const texto = mensaje.trim().slice(0, MAX_TEXTO);
