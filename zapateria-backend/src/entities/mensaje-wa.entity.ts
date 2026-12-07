@@ -32,6 +32,13 @@ export class MensajeWa {
   @Column({ type: 'varchar', nullable: true })
   sid: string | null;
 
+  /** Foto del mensaje: la del cliente (en Twilio) o la del calzado que mandó el bot. */
+  @Column({ type: 'varchar', nullable: true })
+  mediaUrl: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  mediaTipo: string | null;
+
   @Index()
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;

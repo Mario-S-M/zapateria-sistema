@@ -1,0 +1,739 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument, @typescript-eslint/require-await, @typescript-eslint/no-unsafe-return -- dobles de prueba (repositorios y servicios falsos) */
+import {
+  buscarOpciones,
+  colorDe,
+  extraerCriterios,
+  FilaCatalogo,
+  hayBusqueda,
+} from './catalogo';
+import { opcionElegida, WhatsappService } from './whatsapp.service';
+import { CatalogoService } from './catalogo.service';
+import {
+  concordarColor,
+  describir,
+  PREFIJO_OPCION,
+  salidasDeOpciones,
+  zapatoDeBoton,
+} from './opciones';
+import {
+  descargarImagen,
+  interpretar,
+  criteriosDeFoto,
+  OpenAiVision,
+} from './vision';
+import { Plantillas, variablesDeBotones } from './plantillas';
+import { SalidasService } from './salidas.service';
+import { enviarContenido, enviarWhatsapp } from './enviar';
+
+const ID = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const COLORES = ['Negro', 'Negro/Gris', 'Café', 'Cafe/Beige', 'Rosa', 'Blanco'];
+
+const fila = (
+  n: number,
+  nombre: string,
+  categoria: string,
+  color: string,
+  talla: number,
+  cantidad = 2,
+  precio = 500,
+): FilaCatalogo => ({
+  zapatoId: ID(n),
+  nombre,
+  modelo: String(n),
+  categoria,
+  foto: `uploads/zapatos/${n}.jpg`,
+  precioBase: precio,
+  rangos: [],
+  color,
+  talla,
+  cantidad,
+});
+
+const FILAS: FilaCatalogo[] = [
+  fila(1, 'bota minera', 'Bota', 'Negro', 27, 3, 890),
+  fila(1, 'bota minera', 'Bota', 'Negro', 28, 1, 890),
+  fila(1, 'bota minera', 'Bota', 'Café', 27, 1, 890),
+  fila(2, 'bota vaquera', 'Bota', 'Negro', 26, 2, 950),
+  fila(2, 'bota vaquera', 'Bota', 'Negro', 28, 2, 950),
+  fila(3, 'botin Gina', 'Formal', 'Negro', 25, 1, 700), // categoría Formal pero es botín
+  fila(4, 'tenis veloz', 'Tennis', 'Blanco', 27, 4, 600),
+  fila(5, 'sandalia flor', 'Sandalia', 'Rosa', 24, 1, 300),
+  fila(6, 'bota agotada', 'Bota', 'Negro', 27, 0, 800), // sin existencias
+];
+
+describe('lectura de lo que pide el cliente', () => {
+  it('entiende «una bota negra en 27»', () => {
+    const c = extraerCriterios('Quiero una bota negra en 27', COLORES);
+    expect(c.tipo).toBe('bota');
+    expect(c.colorTexto).toBe('negra');
+    expect(c.talla).toBe(27);
+    expect(hayBusqueda(c)).toBe(true);
+  });
+
+  it('entiende sinónimos, acentos y «y medio»', () => {
+    expect(
+      extraerCriterios('busco botines cafés del 26 y medio', COLORES),
+    ).toMatchObject({
+      tipo: 'bota',
+      talla: 26.5,
+    });
+    expect(extraerCriterios('TENIS blancos', COLORES).tipo).toBe('tenis');
+    expect(extraerCriterios('unas sandalias rosas', COLORES).colorTexto).toBe(
+      'rosas',
+    );
+    expect(extraerCriterios('bota de plástico', COLORES).tipo).toBe(
+      'bota de plástico',
+    );
+  });
+
+  it('sin tipo ni color no es una búsqueda', () => {
+    expect(hayBusqueda(extraerCriterios('hola, buenas tardes', COLORES))).toBe(
+      false,
+    );
+    expect(hayBusqueda(extraerCriterios('del 27', COLORES))).toBe(false);
+  });
+
+  it('reconoce cuál de las opciones eligió', () => {
+    expect(opcionElegida('2')).toBe(2);
+    expect(opcionElegida('la 3')).toBe(3);
+    expect(opcionElegida('Quiero la segunda')).toBe(2);
+    expect(opcionElegida('opción 1')).toBe(1);
+    expect(opcionElegida('27')).toBeNull();
+    expect(opcionElegida('hola')).toBeNull();
+    expect(opcionElegida('la 16')).toBeNull();
+  });
+
+  it('colorDe devuelve el nombre del inventario', () => {
+    expect(colorDe(COLORES, 'negr')).toBe('Negro');
+    expect(colorDe(COLORES, 'zzz')).toBeNull();
+    expect(colorDe(COLORES, null)).toBeNull();
+  });
+});
+
+describe('búsqueda en el inventario', () => {
+  const c = (texto: string) => extraerCriterios(texto, COLORES);
+
+  it('encuentra lo que cumple todo, con existencias, sin repetir calzados', () => {
+    const r = buscarOpciones(c('bota negra en 27'), FILAS);
+    expect(r.nivel).toBe(0);
+    expect(r.opciones.map((o) => o.zapatoId)).toEqual([ID(1)]);
+    expect(r.opciones[0].conTalla).toBe(true);
+    expect(r.opciones[0].colores).toEqual(['Negro']);
+    expect(r.opciones[0].precio).toBe(890);
+  });
+
+  it('un botín de categoría «Formal» también cuenta como bota', () => {
+    const r = buscarOpciones(c('bota negra'), FILAS);
+    expect(r.opciones.map((o) => o.zapatoId).sort()).toEqual(
+      [ID(1), ID(2), ID(3)].sort(),
+    );
+  });
+
+  it('nunca ofrece lo que no tiene existencias', () => {
+    const r = buscarOpciones(c('bota negra en 27'), FILAS);
+    expect(r.opciones.map((o) => o.zapatoId)).not.toContain(ID(6));
+  });
+
+  it('si no hay en esa talla, ofrece la misma bota en otro color y luego otras tallas', () => {
+    // No hay bota negra talla 25 salvo el botín; talla 24 no hay ninguna bota
+    const sinTalla = buscarOpciones(c('bota negra en 29'), FILAS);
+    expect(sinTalla.nivel).toBe(2); // sin la talla
+    expect(sinTalla.opciones.length).toBeGreaterThan(0);
+    const sinColor = buscarOpciones(c('bota rosa en 28'), FILAS);
+    expect(sinColor.nivel).toBe(1); // sin el color, pero en esa talla
+    expect(sinColor.opciones.every((o) => o.tallas.includes(28))).toBe(true);
+  });
+
+  it('con solo el tipo ofrece lo que haya; sin nada parecido dice -1', () => {
+    expect(buscarOpciones(c('pantuflas'), FILAS).nivel).toBe(-1);
+    expect(buscarOpciones(c('sandalias'), FILAS).nivel).toBe(0);
+    const solo = buscarOpciones(
+      { tipo: 'bota', color: null, colorTexto: null, talla: 40 },
+      FILAS,
+    );
+    expect(solo.nivel).toBe(3);
+  });
+
+  it('muestra máximo 3 y dice cuántas más hay', () => {
+    const muchas = Array.from({ length: 6 }, (_, i) =>
+      fila(20 + i, `bota ${i}`, 'Bota', 'Negro', 27),
+    );
+    const r = buscarOpciones(c('bota negra'), muchas);
+    expect(r.opciones).toHaveLength(3);
+    expect(r.total).toBe(6);
+  });
+});
+
+describe('mensajes con fotos y botones', () => {
+  const url = (r: string) => `https://aragorn-system.com/${r}`;
+
+  it('concuerda género y número del color', () => {
+    expect(concordarColor('negro', true, false)).toBe('negra');
+    expect(concordarColor('negro', true, true)).toBe('negras');
+    expect(concordarColor('azul', true, true)).toBe('azules');
+    expect(concordarColor('café', false, true)).toBe('cafés');
+  });
+
+  it('describe lo que busca', () => {
+    expect(describir(extraerCriterios('bota negra en 27', COLORES))).toBe(
+      'bota negra en talla 27',
+    );
+    expect(describir(extraerCriterios('tenis blancos', COLORES), true)).toBe(
+      'tenis blancos',
+    );
+  });
+
+  it('arma introducción, una foto por opción y los botones', () => {
+    const c = extraerCriterios('una bota negra en 27', COLORES);
+    const s = salidasDeOpciones(c, buscarOpciones(c, FILAS), 'texto', url);
+    expect(s[0]).toMatchObject({ tipo: 'texto' });
+    expect((s[0] as any).texto).toContain('bota negra en talla 27');
+    const fotos = s.filter((x) => x.tipo === 'foto');
+    expect(fotos).toHaveLength(1);
+    expect((fotos[0] as any).mediaUrl).toBe(
+      'https://aragorn-system.com/uploads/zapatos/1.jpg',
+    );
+    expect((fotos[0] as any).texto).toContain('✅ Sí tengo talla 27');
+    expect((fotos[0] as any).texto).toContain('$890');
+    const botones: any = s[s.length - 1];
+    expect(botones.tipo).toBe('botones');
+    expect(botones.botones).toHaveLength(1);
+    expect(botones.botones[0].id).toBe(`${PREFIJO_OPCION}${ID(1)}`);
+    expect(botones.botones[0].titulo.length).toBeLessThanOrEqual(20);
+  });
+
+  it('desde una foto da las gracias y pregunta si busca algo como eso', () => {
+    const c = { tipo: 'bota', color: 'negr', colorTexto: 'negro', talla: null };
+    const s = salidasDeOpciones(c, buscarOpciones(c, FILAS), 'foto', url);
+    expect((s[0] as any).texto).toContain('¡Gracias por compartir la foto!');
+    expect((s[0] as any).texto).toContain('¿Estás buscando algo como esto?');
+    expect((s[0] as any).texto).toContain('bota negra');
+  });
+
+  it('cuando no hay exacto, lo explica y ofrece alternativas', () => {
+    const c = extraerCriterios('bota rosa en 28', COLORES);
+    const s = salidasDeOpciones(c, buscarOpciones(c, FILAS), 'texto', url);
+    expect((s[0] as any).texto).toContain('No tengo bota rosa en talla 28');
+    expect((s[0] as any).texto).toContain('sí los tengo en talla 28');
+  });
+
+  it('si pide un color que no hay, lo dice y ofrece lo que sí hay del mismo tipo', () => {
+    const c = extraerCriterios('unos tenis negros', COLORES);
+    const s = salidasDeOpciones(c, buscarOpciones(c, FILAS), 'texto', url);
+    expect((s[0] as any).texto).toContain('No tengo tenis negros por ahora');
+    expect((s[0] as any).texto).toContain('mira lo que tengo en tenis');
+  });
+
+  it('sin nada parecido no manda fotos ni botones', () => {
+    const c = extraerCriterios('pantuflas', COLORES);
+    const s = salidasDeOpciones(c, buscarOpciones(c, FILAS), 'texto', url);
+    expect(s).toHaveLength(1);
+  });
+
+  it('los ids de los botones se validan', () => {
+    expect(zapatoDeBoton(`${PREFIJO_OPCION}${ID(1)}`)).toBe(ID(1));
+    expect(zapatoDeBoton('opc:../../x')).toBeNull();
+    expect(zapatoDeBoton('otra:cosa')).toBeNull();
+    expect(zapatoDeBoton(undefined)).toBeNull();
+  });
+});
+
+describe('visión', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('solo acepta tipos y colores de las listas cerradas', () => {
+    expect(
+      interpretar(
+        '{"esCalzado":true,"tipo":"bota","colores":["negro","fucsia","café"]}',
+      ),
+    ).toEqual({ esCalzado: true, tipo: 'bota', colores: ['negro', 'café'] });
+    expect(
+      interpretar('{"esCalzado":true,"tipo":"zepelin","colores":[]}')?.tipo,
+    ).toBeNull();
+    expect(interpretar('no es json')).toBeNull();
+    expect(interpretar('{"esCalzado":"si"}')?.esCalzado).toBe(false);
+  });
+
+  it('pasa el resultado a criterios de búsqueda', () => {
+    const c = criteriosDeFoto({
+      esCalzado: true,
+      tipo: 'bota',
+      colores: ['negro', 'gris'],
+    });
+    expect(c).toMatchObject({
+      tipo: 'bota',
+      color: 'negr',
+      colorTexto: 'negro',
+      talla: null,
+    });
+  });
+
+  it('solo descarga imágenes pequeñas desde Twilio', async () => {
+    const f = jest.spyOn(global, 'fetch');
+    expect(
+      await descargarImagen(
+        'http://api.twilio.com/x',
+        'AC' + '1'.repeat(32),
+        't',
+      ),
+    ).toBeNull();
+    expect(
+      await descargarImagen(
+        'https://evil.example.com/x',
+        'AC' + '1'.repeat(32),
+        't',
+      ),
+    ).toBeNull();
+    expect(
+      await descargarImagen('no es url', 'AC' + '1'.repeat(32), 't'),
+    ).toBeNull();
+    expect(f).not.toHaveBeenCalled();
+    f.mockResolvedValue(
+      new Response(Buffer.from('imagen'), {
+        status: 200,
+        headers: { 'content-type': 'image/jpeg' },
+      }),
+    );
+    const img = await descargarImagen(
+      'https://api.twilio.com/2010/foto',
+      'AC' + '1'.repeat(32),
+      't',
+    );
+    expect(img?.mime).toBe('image/jpeg');
+    f.mockResolvedValue(
+      new Response('texto', {
+        status: 200,
+        headers: { 'content-type': 'text/html' },
+      }),
+    );
+    expect(
+      await descargarImagen(
+        'https://api.twilio.com/2010/foto',
+        'AC' + '1'.repeat(32),
+        't',
+      ),
+    ).toBeNull();
+  });
+
+  it('le manda a OpenAI la imagen sin guardarla y con respuesta estricta', async () => {
+    const f = jest.spyOn(global, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          output: [
+            {
+              content: [
+                {
+                  type: 'output_text',
+                  text: '{"esCalzado":true,"tipo":"tenis","colores":["blanco"]}',
+                },
+              ],
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+    const r = await new OpenAiVision('clave').analizar({
+      bytes: Buffer.from('x'),
+      mime: 'image/png',
+    });
+    expect(r).toEqual({ esCalzado: true, tipo: 'tenis', colores: ['blanco'] });
+    const cuerpo = JSON.parse(
+      (f.mock.calls[0][1] as RequestInit).body as string,
+    );
+    expect(cuerpo.store).toBe(false);
+    expect(cuerpo.text.format.strict).toBe(true);
+    expect(cuerpo.input[1].content[1].image_url).toMatch(
+      /^data:image\/png;base64,/,
+    );
+  });
+});
+
+describe('botones de Twilio', () => {
+  afterEach(() => jest.restoreAllMocks());
+  const cuenta = 'AC' + 'a'.repeat(32);
+
+  it('arma las variables de la plantilla', () => {
+    expect(
+      variablesDeBotones('¿Cuál te gusta?', [
+        { titulo: '1 · Bota minera 1', id: 'opc:a' },
+        { titulo: '2 · Bota vaquera 2', id: 'opc:b' },
+      ]),
+    ).toEqual({
+      '1': '¿Cuál te gusta?',
+      '2': '1 · Bota minera 1',
+      '3': '2 · Bota vaquera 2',
+      '4': 'opc:a',
+      '5': 'opc:b',
+    });
+  });
+
+  it('busca la plantilla por nombre y solo crea la que falta', async () => {
+    const f = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            contents: [
+              {
+                sid: 'HX' + '1'.repeat(32),
+                friendly_name: 'otra_de_otro_proyecto',
+              },
+            ],
+            meta: {},
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ sid: 'HX' + '2'.repeat(32) }), {
+          status: 201,
+        }),
+      );
+    const p = new Plantillas();
+    expect(await p.botones(3, cuenta, 't')).toBe('HX' + '2'.repeat(32));
+    const creacion = JSON.parse(
+      (f.mock.calls[1][1] as RequestInit).body as string,
+    );
+    expect(creacion.friendly_name).toBe('zap_opciones_v1_3');
+    expect(creacion.types['twilio/quick-reply'].actions).toHaveLength(3);
+    // La segunda vez no vuelve a llamar a Twilio.
+    expect(await p.botones(3, cuenta, 't')).toBe('HX' + '2'.repeat(32));
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it('reutiliza la plantilla si ya existe', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          contents: [
+            {
+              sid: 'HX' + '3'.repeat(32),
+              friendly_name: 'zap_opciones_v1_2',
+            },
+          ],
+          meta: {},
+        }),
+        { status: 200 },
+      ),
+    );
+    expect(await new Plantillas().botones(2, cuenta, 't')).toBe(
+      'HX' + '3'.repeat(32),
+    );
+  });
+
+  it('manda foto y botones con los datos correctos', async () => {
+    const f = jest
+      .spyOn(global, 'fetch')
+      .mockImplementation(
+        async () => new Response('{"sid":"SM1"}', { status: 201 }),
+      );
+    await enviarWhatsapp({
+      accountSid: cuenta,
+      token: 't',
+      desde: 'whatsapp:+19787881580',
+      para: 'whatsapp:+524431234567',
+      texto: 'Mira',
+      mediaUrl: 'https://aragorn-system.com/uploads/zapatos/1.jpg',
+    });
+    expect(
+      new URLSearchParams(
+        (f.mock.calls[0][1] as RequestInit).body as string,
+      ).get('MediaUrl'),
+    ).toBe('https://aragorn-system.com/uploads/zapatos/1.jpg');
+    await enviarContenido({
+      accountSid: cuenta,
+      token: 't',
+      desde: 'whatsapp:+19787881580',
+      para: 'whatsapp:+524431234567',
+      contentSid: 'HX' + '1'.repeat(32),
+      variables: { '1': 'x' },
+    });
+    const c = new URLSearchParams(
+      (f.mock.calls[1][1] as RequestInit).body as string,
+    );
+    expect(c.get('ContentSid')).toBe('HX' + '1'.repeat(32));
+    expect(JSON.parse(c.get('ContentVariables')!)).toEqual({ '1': 'x' });
+    await expect(
+      enviarWhatsapp({
+        accountSid: cuenta,
+        token: 't',
+        desde: 'whatsapp:+19787881580',
+        para: 'whatsapp:+524431234567',
+        texto: 'x',
+        mediaUrl: 'http://x',
+      }),
+    ).rejects.toThrow();
+  });
+});
+
+describe('emisor de mensajes', () => {
+  const destino = {
+    accountSid: 'AC' + 'a'.repeat(32),
+    desde: 'whatsapp:+19787881580',
+    para: 'whatsapp:+524431234567',
+    conversacionId: 'c1',
+  };
+  beforeEach(() => {
+    process.env.TWILIO_AUTH_TOKEN = 't';
+  });
+
+  const armar = () => {
+    const chats: any = { registrarBot: jest.fn(async () => undefined) };
+    const s = new SalidasService(chats);
+    const orden: string[] = [];
+    s.enviarTexto = async (m) => {
+      orden.push(m.mediaUrl ? 'foto' : 'texto');
+      return 'SM1';
+    };
+    s.enviarBotones = async () => {
+      orden.push('botones');
+      return 'SM2';
+    };
+    (s as any).plantillas = { botones: async () => 'HX' + '1'.repeat(32) };
+    return { s, chats, orden };
+  };
+
+  it('manda en orden: introducción, fotos y botones, y deja constancia en el chat', async () => {
+    const { s, chats, orden } = armar();
+    await s.enviar(destino, [
+      { tipo: 'texto', texto: 'Mira' },
+      { tipo: 'foto', texto: '1️⃣ Bota', mediaUrl: 'https://x/1.jpg' },
+      {
+        tipo: 'botones',
+        texto: '¿Cuál?',
+        botones: [{ titulo: '1 · Bota', id: 'opc:a' }],
+      },
+    ]);
+    expect(orden).toEqual(['texto', 'foto', 'botones']);
+    expect(chats.registrarBot).toHaveBeenCalledTimes(3);
+    expect(chats.registrarBot.mock.calls[1]).toEqual([
+      'c1',
+      '1️⃣ Bota',
+      'https://x/1.jpg',
+    ]);
+  });
+
+  it('si la foto falla, manda solo el texto; si los botones fallan, una lista numerada', async () => {
+    const { s } = armar();
+    const textos: string[] = [];
+    s.enviarTexto = async (m) => {
+      if (m.mediaUrl) throw new Error('Twilio respondió 400');
+      textos.push(m.texto);
+      return 'SM1';
+    };
+    s.enviarBotones = async () => {
+      throw new Error('Twilio respondió 400');
+    };
+    await s.enviar(destino, [
+      { tipo: 'foto', texto: '1️⃣ Bota', mediaUrl: 'https://x/1.jpg' },
+      {
+        tipo: 'botones',
+        texto: '¿Cuál? Toca una opción 👇',
+        botones: [
+          { titulo: '1 · Bota', id: 'opc:a' },
+          { titulo: '2 · Tenis', id: 'opc:b' },
+        ],
+      },
+    ]);
+    expect(textos[0]).toBe('1️⃣ Bota');
+    expect(textos[1]).toContain('Responde con el número de tu opción');
+    expect(textos[1]).toContain('1. Bota');
+    expect(textos[1]).toContain('2. Tenis');
+  });
+
+  it('un fallo no impide mandar el resto', async () => {
+    const { s, orden } = armar();
+    let n = 0;
+    s.enviarTexto = async () => {
+      if (n++ === 0) throw new Error('Twilio respondió 500');
+      orden.push('texto');
+      return 'SM';
+    };
+    await s.enviar(destino, [
+      { tipo: 'texto', texto: 'a' },
+      { tipo: 'texto', texto: 'b' },
+    ]);
+    expect(orden).toEqual(['texto']);
+  });
+});
+
+describe('servicio de WhatsApp con búsqueda abierta, fotos y botones', () => {
+  const zapatos = [1, 2, 3, 4].map((n) => ({
+    id: ID(n),
+    nombre: FILAS.find((f) => f.zapatoId === ID(n))!.nombre.split(' ')[0],
+    modelo: String(n),
+    precioPublico: 500,
+    precioRangos: [],
+  }));
+  const armar = () => {
+    const repoZapatos: any = {
+      find: async () => zapatos,
+      findOne: async ({ where }: any) =>
+        zapatos.find((z) => z.id === where.id) ?? null,
+    };
+    const repoInv: any = {
+      find: async ({ where }: any) =>
+        FILAS.filter((f) => f.zapatoId === where.zapatoId).map((f) => ({
+          talla: f.talla,
+          cantidad: f.cantidad,
+          color: f.color ? { nombre: f.color } : undefined,
+        })),
+    };
+    const catalogo: any = {
+      filas: async () => FILAS,
+      colores: async () => COLORES,
+      urlFoto: (r: string) => `https://aragorn-system.com/${r}`,
+    };
+    process.env.WHATSAPP_ESPERA_MS = '0';
+    const s = new WhatsappService(
+      repoZapatos,
+      repoInv,
+      catalogo as CatalogoService,
+    );
+    s.ia = null;
+    return s;
+  };
+  const textoDe = (r: unknown) =>
+    typeof r === 'string' ? r : (r as any[]).map((x) => x.texto).join('\n');
+
+  it('«una bota negra en 27» devuelve opciones con foto y botones, presentándose', async () => {
+    const s = armar();
+    const r = await s.recibir('Quiero una bota negra en 27', 'whatsapp:+521');
+    expect(Array.isArray(r)).toBe(true);
+    const lista = r as any[];
+    expect(lista[0].texto).toContain('Soy el asistente virtual');
+    expect(lista.some((x) => x.tipo === 'foto')).toBe(true);
+    expect(lista[lista.length - 1].tipo).toBe('botones');
+  });
+
+  it('al tocar un botón sigue la conversación con la talla ya dicha', async () => {
+    const s = armar();
+    await s.recibir('bota negra en 27', 'whatsapp:+521');
+    const r = await s.recibirBoton(
+      `${PREFIJO_OPCION}${ID(1)}`,
+      '1 · bota 1',
+      'whatsapp:+521',
+    );
+    expect(typeof r).toBe('string');
+    expect(r as string).toContain('Sí tenemos talla 27');
+    expect(r as string).toContain('Negro');
+  });
+
+  it('también se puede elegir escribiendo «la 1» o «la primera»', async () => {
+    const s = armar();
+    await s.recibir('bota negra en 27', 'whatsapp:+521');
+    const r = await s.recibir('la primera', 'whatsapp:+521');
+    expect(textoDe(r)).toContain('Sí tenemos talla 27');
+  });
+
+  it('un modelo por nombre sigue funcionando como antes', async () => {
+    const s = armar();
+    const r = await s.recibir('tenis 4', 'whatsapp:+522');
+    expect(textoDe(r)).toContain('tenis');
+  });
+
+  it('una foto de bota negra ofrece opciones parecidas', async () => {
+    const s = armar();
+    process.env.TWILIO_AUTH_TOKEN = 't';
+    s.descargar = async () => ({ bytes: Buffer.from('x'), mime: 'image/jpeg' });
+    s.vision = {
+      analizar: async () => ({
+        esCalzado: true,
+        tipo: 'bota',
+        colores: ['negro'],
+      }),
+    };
+    const r = (await s.recibirFoto(
+      { url: 'https://api.twilio.com/x', accountSid: 'AC' + '1'.repeat(32) },
+      'whatsapp:+523',
+    )) as any[];
+    expect(r[0].texto).toContain('¡Gracias por compartir la foto!');
+    expect(r[0].texto).toContain('¿Estás buscando algo como esto?');
+    expect(r.some((x) => x.tipo === 'foto')).toBe(true);
+  });
+
+  it('una foto con «en 27» confirma esa talla', async () => {
+    const s = armar();
+    process.env.TWILIO_AUTH_TOKEN = 't';
+    s.descargar = async () => ({ bytes: Buffer.from('x'), mime: 'image/jpeg' });
+    s.vision = {
+      analizar: async () => ({
+        esCalzado: true,
+        tipo: 'bota',
+        colores: ['negro'],
+      }),
+    };
+    const r = (await s.recibirFoto(
+      {
+        url: 'https://api.twilio.com/x',
+        accountSid: 'AC' + '1'.repeat(32),
+        texto: 'en 27',
+      },
+      'whatsapp:+524',
+    )) as any[];
+    expect(r.find((x) => x.tipo === 'foto').texto).toContain(
+      '✅ Sí tengo talla 27',
+    );
+  });
+
+  it('si no se puede ver la foto, da las gracias con amabilidad y pide el dato', async () => {
+    const s = armar();
+    process.env.TWILIO_AUTH_TOKEN = 't';
+    s.descargar = async () => ({ bytes: Buffer.from('x'), mime: 'image/jpeg' });
+    s.vision = {
+      analizar: async () => ({ esCalzado: false, tipo: null, colores: [] }),
+    };
+    const sin = await s.recibirFoto(
+      { url: 'https://api.twilio.com/x', accountSid: 'AC' + '1'.repeat(32) },
+      'whatsapp:+525',
+    );
+    expect(textoDe(sin)).toContain('¡Gracias por compartir la foto!');
+    expect(textoDe(sin)).toContain('¿Me cuentas qué tipo de calzado');
+    s.vision = null;
+    expect(
+      textoDe(
+        await s.recibirFoto(
+          { url: 'x', accountSid: 'AC' + '1'.repeat(32) },
+          'whatsapp:+526',
+        ),
+      ),
+    ).toContain('¿Me cuentas');
+  });
+
+  it('si falla la visión, no se cae: contesta con amabilidad', async () => {
+    const s = armar();
+    process.env.TWILIO_AUTH_TOKEN = 't';
+    s.descargar = async () => ({ bytes: Buffer.from('x'), mime: 'image/jpeg' });
+    s.vision = {
+      analizar: async () => {
+        throw new Error('OpenAI respondió 500');
+      },
+    };
+    const r = await s.recibirFoto(
+      { url: 'https://api.twilio.com/x', accountSid: 'AC' + '1'.repeat(32) },
+      'whatsapp:+527',
+    );
+    expect(textoDe(r)).toContain('¡Gracias por compartir la foto!');
+  });
+
+  it('limita cuántas fotos se analizan por cliente y hora', async () => {
+    const s = armar();
+    process.env.TWILIO_AUTH_TOKEN = 't';
+    s.descargar = async () => ({ bytes: Buffer.from('x'), mime: 'image/jpeg' });
+    const analizar = jest.fn(async () => ({
+      esCalzado: true,
+      tipo: 'bota',
+      colores: ['negro'],
+    }));
+    s.vision = { analizar };
+    for (let i = 0; i < 9; i++) {
+      await s.recibirFoto(
+        { url: 'https://api.twilio.com/x', accountSid: 'AC' + '1'.repeat(32) },
+        'whatsapp:+528',
+      );
+    }
+    expect(analizar).toHaveBeenCalledTimes(6);
+  });
+});

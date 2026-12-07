@@ -7,6 +7,7 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  StreamableFile,
 } from '@nestjs/common';
 import { IsString, MaxLength, MinLength } from 'class-validator';
 import { ExigeSesion, Sesion } from '../auth/decoradores';
@@ -41,6 +42,16 @@ export class ChatsController {
       id,
       fecha && !isNaN(fecha.getTime()) ? fecha : undefined,
     );
+  }
+
+  /** Foto privada que mandó el cliente: se baja de Twilio con las credenciales del servidor. */
+  @Get('mensajes/:id/foto')
+  async foto(@Param('id', ParseUUIDPipe) id: string) {
+    const img = await this.chats.fotoDe(id);
+    return new StreamableFile(img.bytes, {
+      type: img.mime,
+      disposition: 'inline',
+    });
   }
 
   @Post(':id/enviar')

@@ -61,6 +61,12 @@ class MensajeChat {
   final String texto;
   final DateTime createdAt;
 
+  /// Dirección pública de la foto (un calzado del catálogo), si trae.
+  final String? fotoUrl;
+
+  /// true si trae una foto privada del cliente: se pide aparte al servidor.
+  final bool fotoPrivada;
+
   const MensajeChat({
     required this.id,
     required this.conversacionId,
@@ -68,6 +74,8 @@ class MensajeChat {
     this.operador,
     required this.texto,
     required this.createdAt,
+    this.fotoUrl,
+    this.fotoPrivada = false,
   });
 
   factory MensajeChat.fromJson(Map<String, dynamic> j) => MensajeChat(
@@ -77,7 +85,11 @@ class MensajeChat {
         operador: j['operador'] as String?,
         texto: (j['texto'] ?? '') as String,
         createdAt: _fecha(j['createdAt']) ?? DateTime.now(),
+        fotoUrl: j['fotoUrl'] as String?,
+        fotoPrivada: (j['fotoPrivada'] ?? false) as bool,
       );
+
+  bool get conFoto => fotoUrl != null || fotoPrivada;
 
   bool get esCliente => autor == 'cliente';
   bool get esBot => autor == 'bot';

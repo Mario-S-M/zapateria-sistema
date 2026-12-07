@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:stream_channel/stream_channel.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
@@ -89,6 +90,15 @@ class ApiFalsa extends ChatsApi {
 
   @override
   Future<void> marcarLeido(String id) async => leidos.add(id);
+
+  final fotosPedidas = <String>[];
+
+  @override
+  Future<Uint8List> foto(String mensajeId) async {
+    fotosPedidas.add(mensajeId);
+    // PNG de 1x1 píxel.
+    return base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==');
+  }
 }
 
 Map<String, dynamic> conv(String id, {String modo = 'bot', String? operador, int noLeidos = 0, String ultimo = 'Hola', String hora = '2026-12-06T19:00:00Z'}) => {

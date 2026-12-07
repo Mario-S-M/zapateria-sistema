@@ -1,3 +1,4 @@
+import { Criterios } from './catalogo';
 import { sinAcentos } from './consulta';
 
 /** Lo que el bot recuerda de un cliente mientras la conversación sigue viva. */
@@ -6,6 +7,10 @@ export interface Contexto {
   color: string | null;
   linkEnviado: boolean;
   talla?: number | null;
+  /** Lo que el cliente buscó antes de elegir un calzado (color y talla, para no volver a preguntarlos). */
+  criterios?: Criterios;
+  /** Calzados ofrecidos con fotos y botones, en orden: «la 2» se entiende como el segundo. */
+  ofrecidas?: string[];
 }
 
 /**

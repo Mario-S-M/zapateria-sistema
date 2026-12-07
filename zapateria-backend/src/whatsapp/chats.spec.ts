@@ -61,7 +61,8 @@ class RepoFalso<T extends { id?: string }> {
 const nuevoServicio = () => {
   const convs = new RepoFalso<any>();
   const msgs = new RepoFalso<any>();
-  const s = new ChatsService(convs as any, msgs as any);
+  const fotos = new RepoFalso<any>();
+  const s = new ChatsService(convs as any, msgs as any, fotos as any);
   const eventos: EventoChat[] = [];
   s.eventos.subscribe((e) => eventos.push(e));
   const enviados: any[] = [];
@@ -69,7 +70,7 @@ const nuevoServicio = () => {
     enviados.push(m);
     return 'SM' + 'a'.repeat(32);
   };
-  return { s, convs, msgs, eventos, enviados };
+  return { s, convs, msgs, fotos, eventos, enviados };
 };
 
 const cliente = {
@@ -198,11 +199,87 @@ describe('chats de WhatsApp', () => {
     expect(msgs.filas.filter((m) => m.autor === 'operador')).toHaveLength(0);
   });
 
-  it('borra los chats más viejos que la retención', async () => {
-    const { s, convs, msgs } = nuevoServicio();
+  it('por defecto el historial NO se borra nunca (auditoría)', async () => {
+    delete process.env.WHATSAPP_RETENCION_DIAS;
+    const { s, convs, msgs, fotos } = nuevoServicio();
     await s.limpiar();
-    expect(msgs.borrados).toHaveLength(1);
-    expect(convs.borrados).toHaveLength(1);
+    expect(msgs.borrados).toHaveLength(0);
+    expect(convs.borrados).toHaveLength(0);
+    expect(fotos.borrados).toHaveLength(0);
+    process.env.WHATSAPP_RETENCION_DIAS = '0';
+    await s.limpiar();
+    expect(msgs.borrados).toHaveLength(0);
+  });
+
+  it('solo borra si se configura una retención', async () => {
+    process.env.WHATSAPP_RETENCION_DIAS = '30';
+    try {
+      const { s, convs, msgs } = nuevoServicio();
+      await s.limpiar();
+      expect(msgs.borrados).toHaveLength(1);
+      expect(convs.borrados).toHaveLength(1);
+    } finally {
+      delete process.env.WHATSAPP_RETENCION_DIAS;
+    }
+  });
+
+  it('copia la foto del cliente a la base y la sirve desde ahí', async () => {
+    const f = jest.spyOn(global, 'fetch').mockImplementation(
+      async () =>
+        new Response(Buffer.from('imagen'), {
+          status: 200,
+          headers: { 'content-type': 'image/jpeg' },
+        }),
+    );
+    try {
+      const { s, fotos, msgs } = nuevoServicio();
+      await s.registrarEntrante({
+        ...cliente,
+        texto: '📷 Foto',
+        mediaUrl: 'https://api.twilio.com/2010/foto',
+        mediaTipo: 'image/jpeg',
+      });
+      await new Promise((r) => setTimeout(r, 20));
+      expect(fotos.filas).toHaveLength(1);
+      expect(fotos.filas[0].mime).toBe('image/jpeg');
+      const id = msgs.filas[0].id;
+      const llamadas = f.mock.calls.length;
+      const img = await s.fotoDe(id);
+      expect(img.mime).toBe('image/jpeg');
+      expect(f.mock.calls.length).toBe(llamadas); // no volvió a pedirla a Twilio
+    } finally {
+      f.mockRestore();
+    }
+  });
+
+  it('si la copia no se alcanzó a guardar, se baja de Twilio al verla y se guarda', async () => {
+    const f = jest.spyOn(global, 'fetch').mockImplementation(
+      async () =>
+        new Response(Buffer.from('imagen'), {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        }),
+    );
+    try {
+      const { s, fotos, msgs } = nuevoServicio();
+      process.env.TWILIO_AUTH_TOKEN = 'token-de-prueba';
+      s.eventos.complete();
+      await msgs.save({
+        conversacionId: 'x',
+        autor: 'cliente',
+        texto: 'foto',
+        mediaUrl: 'https://api.twilio.com/2010/foto',
+      });
+      // La conversación del mensaje debe existir para tener la cuenta de Twilio.
+      const convs = (s as any).conversaciones as RepoFalso<any>;
+      const c = await convs.save({ id: 'x', accountSid: cliente.accountSid });
+      expect(c.id).toBe('x');
+      const img = await s.fotoDe(msgs.filas[0].id);
+      expect(img.mime).toBe('image/png');
+      expect(fotos.filas).toHaveLength(1);
+    } finally {
+      f.mockRestore();
+    }
   });
 });
 
@@ -282,7 +359,8 @@ describe('webhook con chats', () => {
       registrarBot: jest.fn(async () => undefined),
     };
     const whatsapp: any = { recibir: jest.fn(async () => 'Respuesta del bot') };
-    const controlador = new WhatsappController(whatsapp, chats);
+    const salidas: any = { enviar: jest.fn(async () => undefined) };
+    const controlador = new WhatsappController(whatsapp, chats, salidas);
     const cuerpo = {
       From: 'whatsapp:+524431234567',
       To: 'whatsapp:+19787881580',

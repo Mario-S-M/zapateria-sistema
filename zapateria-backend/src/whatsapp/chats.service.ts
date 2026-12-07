@@ -9,15 +9,28 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Subject } from 'rxjs';
-import { LessThan, Repository } from 'typeorm';
+import { In, LessThan, Repository } from 'typeorm';
 import { ConversacionWa, ModoChat } from '../entities/conversacion-wa.entity';
+import { FotoWa } from '../entities/foto-wa.entity';
 import { AutorMensaje, MensajeWa } from '../entities/mensaje-wa.entity';
 import { enviarWhatsapp, MensajeSaliente } from './enviar';
+import { descargarImagen, Imagen } from './vision';
 
 const HORA_MS = 3600000;
 /** WhatsApp solo deja contestar con texto libre durante las 24 h siguientes al último mensaje del cliente. */
 export const VENTANA_MS = 24 * HORA_MS;
 const MAX_TEXTO = 1000;
+
+/** Las fotos de los clientes viven en Twilio y piden credenciales para bajarse. */
+const esDeTwilio = (url: string) => {
+  try {
+    return /(^|\.)twilio\.com$|(^|\.)twiliocdn\.com$/.test(
+      new URL(url).hostname,
+    );
+  } catch {
+    return false;
+  }
+};
 
 export interface VistaConversacion {
   id: string;
@@ -40,6 +53,10 @@ export interface VistaMensaje {
   operador: string | null;
   texto: string;
   createdAt: Date;
+  /** Dirección pública de la foto (la de un calzado del catálogo), si la hay. */
+  fotoUrl: string | null;
+  /** true si trae una foto privada del cliente: se pide aparte a /chats/mensajes/:id/foto. */
+  fotoPrivada: boolean;
 }
 
 export type EventoChat =
@@ -64,6 +81,8 @@ export interface EntranteWa {
   accountSid?: string | null;
   texto: string;
   sid?: string | null;
+  mediaUrl?: string | null;
+  mediaTipo?: string | null;
 }
 
 @Injectable()
@@ -81,9 +100,13 @@ export class ChatsService implements OnModuleInit, OnModuleDestroy {
     private readonly conversaciones: Repository<ConversacionWa>,
     @InjectRepository(MensajeWa)
     private readonly mensajes: Repository<MensajeWa>,
+    @InjectRepository(FotoWa)
+    private readonly fotos: Repository<FotoWa>,
   ) {}
 
   onModuleInit() {
+    // Por defecto los chats se conservan para siempre: solo se limpia si se configura una retención.
+    if (this.retencionMs === null) return;
     void this.limpiar();
     this.limpieza = setInterval(() => void this.limpiar(), 6 * HORA_MS);
     this.limpieza.unref();
@@ -93,10 +116,13 @@ export class ChatsService implements OnModuleInit, OnModuleDestroy {
     if (this.limpieza) clearInterval(this.limpieza);
   }
 
-  /** Días que se conservan los mensajes (WHATSAPP_RETENCION_DIAS, 30 por defecto). */
-  private get retencionMs() {
-    const dias = Number(process.env.WHATSAPP_RETENCION_DIAS ?? 30);
-    return (dias > 0 ? dias : 30) * 24 * HORA_MS;
+  /**
+   * Días que se conservan los mensajes (WHATSAPP_RETENCION_DIAS). Sin configurar, o con 0,
+   * no se borra nada nunca: el historial queda para revisión o auditoría.
+   */
+  private get retencionMs(): number | null {
+    const dias = Number(process.env.WHATSAPP_RETENCION_DIAS ?? 0);
+    return dias > 0 ? dias * 24 * HORA_MS : null;
   }
 
   /** Horas sin que el operador escriba para que el bot retome la conversación. */
@@ -105,10 +131,66 @@ export class ChatsService implements OnModuleInit, OnModuleDestroy {
     return (horas > 0 ? horas : 4) * HORA_MS;
   }
 
-  /** Borra los mensajes y chats más viejos que la retención. */
-  async limpiar(ahora = Date.now()): Promise<void> {
+  /** Guarda en la base una copia de la foto del cliente (mejor esfuerzo; si falla, se reintenta al verla). */
+  private async guardarFoto(
+    mensajeId: string,
+    accountSid: string | null | undefined,
+    mediaUrl: string,
+  ): Promise<Imagen | null> {
+    const token = process.env.TWILIO_AUTH_TOKEN;
+    if (!accountSid || !token) return null;
+    const img = await descargarImagen(mediaUrl, accountSid, token).catch(
+      () => null,
+    );
+    if (!img) return null;
     try {
-      const limite = new Date(ahora - this.retencionMs);
+      await this.fotos.save(
+        this.fotos.create({ mensajeId, mime: img.mime, datos: img.bytes }),
+      );
+    } catch (e) {
+      this.logger.warn(`No se pudo guardar la foto: ${(e as Error).message}`);
+    }
+    return img;
+  }
+
+  /**
+   * Foto privada de un mensaje del cliente, para mostrarla en la app. Sale de la copia propia;
+   * si todavía no existe (por ejemplo, una foto anterior), se baja de Twilio y se guarda.
+   */
+  async fotoDe(mensajeId: string): Promise<Imagen> {
+    const guardada = await this.fotos.findOne({ where: { mensajeId } });
+    if (guardada) return { bytes: guardada.datos, mime: guardada.mime };
+    const m = await this.mensajes.findOne({ where: { id: mensajeId } });
+    if (!m?.mediaUrl || !esDeTwilio(m.mediaUrl)) {
+      throw new NotFoundException('Esa foto no está disponible');
+    }
+    const c = await this.conversaciones.findOne({
+      where: { id: m.conversacionId },
+    });
+    if (!c?.accountSid || !process.env.TWILIO_AUTH_TOKEN) {
+      throw new ServiceUnavailableException('WhatsApp no está configurado');
+    }
+    const img = await this.guardarFoto(m.id, c.accountSid, m.mediaUrl);
+    if (!img) throw new NotFoundException('No se pudo abrir la foto');
+    return img;
+  }
+
+  /**
+   * Borra los mensajes, fotos y chats más viejos que la retención. Solo hace algo si se
+   * configuró WHATSAPP_RETENCION_DIAS: por defecto el historial no se borra.
+   */
+  async limpiar(ahora = Date.now()): Promise<void> {
+    const retencion = this.retencionMs;
+    if (retencion === null) return;
+    try {
+      const limite = new Date(ahora - retencion);
+      const viejos = await this.mensajes.find({
+        where: { createdAt: LessThan(limite) },
+        select: { id: true },
+      });
+      if (viejos.length) {
+        await this.fotos.delete({ mensajeId: In(viejos.map((m) => m.id)) });
+      }
       await this.mensajes.delete({ createdAt: LessThan(limite) });
       await this.conversaciones.delete({ ultimoMensajeEn: LessThan(limite) });
     } catch (e) {
@@ -142,6 +224,8 @@ export class ChatsService implements OnModuleInit, OnModuleDestroy {
       operador: m.operador,
       texto: m.texto,
       createdAt: m.createdAt,
+      fotoUrl: m.mediaUrl && !esDeTwilio(m.mediaUrl) ? m.mediaUrl : null,
+      fotoPrivada: !!m.mediaUrl && esDeTwilio(m.mediaUrl),
     };
   }
 
@@ -183,6 +267,8 @@ export class ChatsService implements OnModuleInit, OnModuleDestroy {
         operador: null,
         texto: d.texto,
         sid: d.sid ?? null,
+        mediaUrl: d.mediaUrl ?? null,
+        mediaTipo: d.mediaTipo ?? null,
       }),
     );
     this.eventos.next({
@@ -190,11 +276,19 @@ export class ChatsService implements OnModuleInit, OnModuleDestroy {
       conversacion: this.vista(c),
       mensaje: this.vistaMensaje(m),
     });
+    // La foto se copia a la base sin hacer esperar la respuesta al cliente.
+    if (d.mediaUrl && esDeTwilio(d.mediaUrl)) {
+      void this.guardarFoto(m.id, c.accountSid, d.mediaUrl);
+    }
     return c;
   }
 
   /** Guarda lo que contestó el bot. */
-  async registrarBot(conversacionId: string, texto: string): Promise<void> {
+  async registrarBot(
+    conversacionId: string,
+    texto: string,
+    mediaUrl?: string,
+  ): Promise<void> {
     const c = await this.conversaciones.findOne({
       where: { id: conversacionId },
     });
@@ -206,6 +300,8 @@ export class ChatsService implements OnModuleInit, OnModuleDestroy {
         operador: null,
         texto,
         sid: null,
+        mediaUrl: mediaUrl ?? null,
+        mediaTipo: mediaUrl ? 'image/jpeg' : null,
       }),
     );
     c.ultimoMensajeEn = m.createdAt;

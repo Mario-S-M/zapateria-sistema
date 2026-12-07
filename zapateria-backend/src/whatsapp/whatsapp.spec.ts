@@ -346,7 +346,8 @@ describe('presentación del bot', () => {
   it('el primer mensaje siempre se presenta', () => {
     const saludo = conPresentacion('saludo', '');
     expect(saludo).toContain(PRESENTACION);
-    expect(saludo).toContain('Karemboo 090');
+    expect(saludo).toContain('¿Estás buscando algún calzado en especial?');
+    expect(saludo).not.toContain('Por ejemplo');
     const consulta = conPresentacion('consulta', 'Sí tenemos la talla 16.');
     expect(consulta.startsWith(PRESENTACION)).toBe(true);
     expect(consulta).toContain('Sí tenemos la talla 16.');

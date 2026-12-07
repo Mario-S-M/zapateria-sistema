@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:zapateria_flutter/components/neo_style.dart';
 import 'package:zapateria_flutter/models/chat_models.dart';
@@ -323,7 +325,7 @@ class _PanelChatState extends State<PanelChat> {
                 itemCount: mensajes.length + (escribiendo ? 1 : 0),
                 itemBuilder: (_, i) {
                   if (i == mensajes.length) return const _BotEscribiendo();
-                  return Burbuja(mensaje: mensajes[i], yo: yo);
+                  return Burbuja(mensaje: mensajes[i], yo: yo, cargarFoto: widget.vivo.fotoDe);
                 },
               ),
             ),
@@ -397,7 +399,10 @@ class Burbuja extends StatelessWidget {
   /// Nombre de la persona de esta sesión, para marcar «tú».
   final String? yo;
 
-  const Burbuja({super.key, required this.mensaje, this.yo});
+  /// Trae las fotos privadas del cliente (se piden al servidor).
+  final Future<Uint8List> Function(String mensajeId)? cargarFoto;
+
+  const Burbuja({super.key, required this.mensaje, this.yo, this.cargarFoto});
 
   @override
   Widget build(BuildContext context) {
@@ -432,7 +437,8 @@ class Burbuja extends StatelessWidget {
             children: [
               if (etiqueta != null)
                 Text(etiqueta, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: t.accent)),
-              SelectableText(m.texto),
+              if (m.conFoto) FotoChat(mensaje: m, cargarFoto: cargarFoto),
+              if (!(m.fotoPrivada && m.texto == '📷 Foto')) SelectableText(m.texto),
               const SizedBox(height: 2),
               Align(
                 alignment: Alignment.centerRight,
@@ -506,5 +512,71 @@ class _BotEscribiendoState extends State<_BotEscribiendo> with SingleTickerProvi
   double _onda(double x) {
     final d = (x - 0.2).abs();
     return d < 0.2 ? 1 - d / 0.2 : 0;
+  }
+}
+
+/// La foto de un mensaje: la del catálogo (pública) o la que mandó el cliente (privada).
+/// Al tocarla se abre en grande.
+class FotoChat extends StatelessWidget {
+  final MensajeChat mensaje;
+  final Future<Uint8List> Function(String mensajeId)? cargarFoto;
+
+  const FotoChat({super.key, required this.mensaje, this.cargarFoto});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NeoTheme.of(context);
+    Widget contenedor(Widget hijo) => Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 260, maxHeight: 260), child: hijo),
+          ),
+        );
+    Widget placeholder([IconData icono = Icons.image_outlined]) => SizedBox(
+          width: 160,
+          height: 120,
+          child: ColoredBox(color: t.border, child: Icon(icono, color: t.muted)),
+        );
+
+    final url = mensaje.fotoUrl;
+    if (url != null) {
+      return GestureDetector(
+        key: ValueKey('foto-${mensaje.id}'),
+        onTap: () => _abrir(context, Image.network(url)),
+        child: contenedor(Image.network(
+          url,
+          fit: BoxFit.cover,
+          loadingBuilder: (_, hijo, avance) => avance == null ? hijo : placeholder(),
+          errorBuilder: (_, __, ___) => placeholder(Icons.broken_image_outlined),
+        )),
+      );
+    }
+    final cargar = cargarFoto;
+    if (cargar == null) return contenedor(placeholder());
+    return FutureBuilder<Uint8List>(
+      key: ValueKey('foto-${mensaje.id}'),
+      future: cargar(mensaje.id),
+      builder: (_, snap) {
+        if (snap.connectionState != ConnectionState.done) return contenedor(placeholder());
+        final bytes = snap.data;
+        if (snap.hasError || bytes == null || bytes.isEmpty) return contenedor(placeholder(Icons.broken_image_outlined));
+        return GestureDetector(
+          onTap: () => _abrir(context, Image.memory(bytes)),
+          child: contenedor(Image.memory(bytes, fit: BoxFit.cover)),
+        );
+      },
+    );
+  }
+
+  void _abrir(BuildContext context, Widget imagen) {
+    showDialog<void>(
+      context: context,
+      builder: (_) => Dialog(
+        backgroundColor: Colors.black,
+        insetPadding: const EdgeInsets.all(12),
+        child: InteractiveViewer(child: imagen),
+      ),
+    );
   }
 }

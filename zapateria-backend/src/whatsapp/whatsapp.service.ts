@@ -6,7 +6,14 @@ import { Inventario } from '../entities/inventario.entity';
 import { Zapato } from '../entities/zapato.entity';
 import { armarFicha } from '../publicacion/ficha';
 import { AgrupadorMensajes } from './agrupar';
-import { conPresentacion, Conversaciones, tipoDeMensaje } from './presentacion';
+import {
+  buscarOpciones,
+  colorDe,
+  Criterios,
+  extraerCriterios,
+  hayBusqueda,
+} from './catalogo';
+import { CatalogoService } from './catalogo.service';
 import {
   AYUDA,
   buscarModelos,
@@ -18,16 +25,72 @@ import {
 } from './consulta';
 import { Contextos, paginaDe } from './contexto';
 import { ClienteIa, OpenAiRedactor, respuestaConfiable } from './ia';
+import { Salida, salidasDeOpciones, zapatoDeBoton } from './opciones';
+import {
+  conPresentacion,
+  Conversaciones,
+  PRESENTACION,
+  tipoDeMensaje,
+} from './presentacion';
+import {
+  ClienteVision,
+  criteriosDeFoto,
+  descargarImagen,
+  OpenAiVision,
+} from './vision';
 
 const MAX_TEXTO = 600;
 /** Mensajes con IA por cliente y hora: tope para que nadie gaste el saldo. */
 const MAX_IA_POR_HORA = 15;
+/** Fotos que se analizan por cliente y hora. */
+const MAX_FOTOS_POR_HORA = 6;
+
+/** Lo que el bot contesta: un texto (por TwiML) o varios mensajes con fotos y botones (por la API). */
+export type Respuesta = string | Salida[];
+
+/** Una foto que mandó el cliente. */
+export interface FotoEntrante {
+  url: string;
+  accountSid: string;
+  /** Texto que escribió junto con la foto, si lo hay. */
+  texto?: string;
+}
+
+const ORDINALES: Record<string, number> = {
+  primera: 1,
+  primero: 1,
+  segunda: 2,
+  segundo: 2,
+  tercera: 3,
+  tercero: 3,
+};
+
+/** «2», «la 2», «opción 2» o «la segunda»: cuál de las opciones ofrecidas eligió (1 a 3). */
+export function opcionElegida(texto: string): number | null {
+  const t = texto
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const m =
+    /^(?:quiero |me gusta |dame |me quedo con )?(?:la |el |opcion |numero |esa |ese )?([123])$/.exec(
+      t,
+    ) ??
+    /^(?:quiero |me gusta |dame |me quedo con )?(?:la |el |opcion |esa |ese )?(primera|primero|segunda|segundo|tercera|tercero)$/.exec(
+      t,
+    );
+  if (!m) return null;
+  return ORDINALES[m[1]] ?? Number(m[1]);
+}
 
 /** Contesta por WhatsApp con las existencias y precios reales de la tienda. */
 @Injectable()
 export class WhatsappService {
   private readonly logger = new Logger(WhatsappService.name);
   private readonly usos = new Map<string, { n: number; desde: number }>();
+  private readonly fotos = new Map<string, { n: number; desde: number }>();
   /** Se arma con OPENAI_API_KEY y WHATSAPP_IA=true; sin eso contesta solo el sistema. */
   ia: ClienteIa | null =
     process.env.OPENAI_API_KEY && process.env.WHATSAPP_IA === 'true'
@@ -36,6 +99,20 @@ export class WhatsappService {
           process.env.OPENAI_MODEL || 'gpt-5-nano',
         )
       : null;
+
+  /** Reconoce el calzado de las fotos; se apaga con WHATSAPP_VISION=false. */
+  vision: ClienteVision | null =
+    process.env.OPENAI_API_KEY &&
+    process.env.WHATSAPP_IA === 'true' &&
+    process.env.WHATSAPP_VISION !== 'false'
+      ? new OpenAiVision(
+          process.env.OPENAI_API_KEY,
+          process.env.OPENAI_MODEL || 'gpt-5-nano',
+        )
+      : null;
+
+  /** Se puede cambiar en pruebas. */
+  descargar = descargarImagen;
 
   /** Qué modelo, color y numeración va eligiendo cada cliente en la conversación. */
   private readonly contextos = new Contextos();
@@ -51,13 +128,14 @@ export class WhatsappService {
   constructor(
     @InjectRepository(Zapato) private zapatos: Repository<Zapato>,
     @InjectRepository(Inventario) private inventario: Repository<Inventario>,
+    private readonly catalogo: CatalogoService,
   ) {}
 
   /**
    * Punto de entrada del webhook: junta los mensajes seguidos del mismo cliente y contesta una
    * sola vez. Devuelve '' cuando otro mensaje más nuevo del cliente contestará por éste.
    */
-  async recibir(mensaje: string, remitente = ''): Promise<string> {
+  async recibir(mensaje: string, remitente = ''): Promise<Respuesta> {
     const clave = this.claveDe(remitente);
     const juntos = await this.agrupador.juntar(clave, mensaje.trim());
     if (juntos === null) return '';
@@ -67,17 +145,190 @@ export class WhatsappService {
     const tipo = tipoDeMensaje(juntos);
     if (esNueva && tipo === 'saludo') return conPresentacion('saludo', '');
     const respuesta = await this.responder(juntos, remitente);
-    return esNueva ? conPresentacion('consulta', respuesta) : respuesta;
+    return esNueva ? this.conPresentacion(respuesta) : respuesta;
   }
 
-  async responder(mensaje: string, remitente = ''): Promise<string> {
+  /** El cliente tocó un botón (por ejemplo, «1 · Paola 3200»). */
+  async recibirBoton(
+    payload: string,
+    textoBoton: string,
+    remitente = '',
+  ): Promise<Respuesta> {
+    const zapatoId = zapatoDeBoton(payload);
+    if (!zapatoId) return this.recibir(textoBoton, remitente);
+    const clave = this.claveDe(remitente);
+    const esNueva = this.conversaciones.registrar(clave);
+    const respuesta = await this.elegirOpcion(zapatoId, clave, remitente);
+    return esNueva ? this.conPresentacion(respuesta) : respuesta;
+  }
+
+  /**
+   * El cliente mandó una foto: se reconoce el tipo y color del calzado y se le ofrecen
+   * opciones parecidas del inventario, con foto. Lo que se le dice sale solo de datos validados.
+   */
+  async recibirFoto(foto: FotoEntrante, remitente = ''): Promise<Respuesta> {
+    const clave = this.claveDe(remitente);
+    const esNueva = this.conversaciones.registrar(clave);
+    const respuesta = await this.analizarFoto(foto, clave);
+    return esNueva ? this.conPresentacion(respuesta) : respuesta;
+  }
+
+  private async analizarFoto(
+    foto: FotoEntrante,
+    clave: string,
+  ): Promise<Respuesta> {
+    const gracias = '¡Gracias por compartir la foto! 📸';
+    const sinReconocer = `${gracias} Por ahora no logro ver bien el calzado. ¿Me cuentas qué tipo de calzado buscas (bota, tenis, sandalia…), el color y la talla? Con gusto te ayudo 😊`;
+    const token = process.env.TWILIO_AUTH_TOKEN;
+    if (!this.vision || !token || !this.permitirFoto(clave))
+      return sinReconocer;
+    try {
+      const imagen = await this.descargar(foto.url, foto.accountSid, token);
+      if (!imagen) return sinReconocer;
+      const analisis = await this.vision.analizar(imagen);
+      if (
+        !analisis?.esCalzado ||
+        (!analisis.tipo && !analisis.colores.length)
+      ) {
+        return sinReconocer;
+      }
+      const criterios = criteriosDeFoto(analisis);
+      // Si escribió algo junto con la foto («en talla 27»), se toma de ahí.
+      if (foto.texto) {
+        const extra = extraerCriterios(
+          foto.texto,
+          await this.catalogo.colores(),
+        );
+        if (extra.talla !== null) criterios.talla = extra.talla;
+        if (extra.tipo) criterios.tipo = extra.tipo;
+      }
+      return await this.opciones(clave, criterios, 'foto');
+    } catch (e) {
+      this.logger.warn(`No se pudo analizar la foto: ${(e as Error).message}`);
+      return sinReconocer;
+    }
+  }
+
+  /** Busca opciones en el inventario y las deja listas para mostrar con foto y botones. */
+  private async opciones(
+    clave: string,
+    criterios: Criterios,
+    origen: 'texto' | 'foto',
+  ): Promise<Salida[]> {
+    const resultado = buscarOpciones(criterios, await this.catalogo.filas());
+    this.contextos.set(clave, {
+      zapatoId: '',
+      color: null,
+      linkEnviado: false,
+      talla: criterios.talla,
+      criterios,
+      ofrecidas: resultado.opciones.map((o) => o.zapatoId),
+    });
+    return salidasDeOpciones(criterios, resultado, origen, (r) =>
+      this.catalogo.urlFoto(r),
+    );
+  }
+
+  /** El cliente eligió uno de los calzados ofrecidos: se sigue con color y numeración. */
+  private async elegirOpcion(
+    zapatoId: string,
+    clave: string,
+    remitente: string,
+  ): Promise<Respuesta> {
+    const previo = this.contextos.get(clave);
+    try {
+      const zapato = await this.zapatos.findOne({
+        where: { id: zapatoId },
+        relations: ['precioRangos'],
+      });
+      if (!zapato) return SIN_RESULTADO;
+      const criterios = previo?.criterios;
+      const ficha = await this.fichaDe(zapato);
+      // El color que ya había pedido se conserva; la talla, si la dio, se confirma de una vez.
+      const color = colorDe(ficha.colores, criterios?.color ?? null);
+      const texto = criterios?.talla != null ? `talla ${criterios.talla}` : '';
+      return await this.paso(zapato, ficha, texto, clave, remitente, {
+        color,
+        linkEnviado: false,
+        talla: criterios?.talla ?? null,
+      });
+    } catch (e) {
+      this.logger.error(`Opción elegida: ${(e as Error).message}`);
+      return 'Tuvimos un problema para consultar las existencias. ¿Me escribes de nuevo en un momento? 🙏';
+    }
+  }
+
+  private async fichaDe(zapato: Zapato) {
+    const filas = await this.inventario.find({
+      where: { zapatoId: zapato.id },
+      relations: ['color'],
+    });
+    return armarFicha(
+      filas.map((f) => ({
+        talla: f.talla,
+        cantidad: f.cantidad,
+        color: f.color?.nombre,
+      })),
+      zapato.precioRangos ?? [],
+      Number(zapato.precioPublico),
+    );
+  }
+
+  /** Un paso de la conversación sobre un calzado ya elegido. */
+  private async paso(
+    zapato: Zapato,
+    ficha: Awaited<ReturnType<WhatsappService['fichaDe']>>,
+    texto: string,
+    clave: string,
+    remitente: string,
+    memoria: {
+      color: string | null;
+      linkEnviado: boolean;
+      talla?: number | null;
+    } | null,
+  ): Promise<string> {
+    const paso = pasoConversacion(
+      zapato,
+      ficha,
+      zapato.precioRangos ?? [],
+      Number(zapato.precioPublico),
+      texto,
+      memoria,
+      paginaDe(zapato),
+    );
+    this.contextos.set(clave, {
+      zapatoId: zapato.id,
+      color: paso.color,
+      linkEnviado: paso.linkEnviado,
+      talla: paso.talla,
+    });
+    // Las preguntas guiadas y los textos con link salen tal cual; la IA solo da naturalidad al resto.
+    return paso.guiada || paso.texto.includes('http')
+      ? paso.texto
+      : await this.pulir(paso.texto, texto, remitente);
+  }
+
+  /** Antepone la presentación a la primera respuesta de la conversación. */
+  private conPresentacion(r: Respuesta): Respuesta {
+    if (typeof r === 'string') return conPresentacion('consulta', r);
+    const [primera, ...resto] = r;
+    return primera?.tipo === 'texto'
+      ? [{ tipo: 'texto', texto: `${PRESENTACION} ${primera.texto}` }, ...resto]
+      : [{ tipo: 'texto', texto: PRESENTACION }, ...r];
+  }
+
+  async responder(mensaje: string, remitente = ''): Promise<Respuesta> {
     const texto = mensaje.trim().slice(0, MAX_TEXTO);
     if (!texto) return AYUDA;
     const clave = this.claveDe(remitente);
     // La dirección solo se da cuando el cliente la pide.
     const direccion = pideUbicacion(texto) ? UBICACION : '';
-    const con = (cuerpo: string) =>
-      direccion ? `${direccion}\n\n${cuerpo}` : cuerpo;
+    const con = (r: Respuesta): Respuesta => {
+      if (!direccion) return r;
+      return typeof r === 'string'
+        ? `${direccion}\n\n${r}`
+        : [{ tipo: 'texto', texto: direccion }, ...r];
+    };
     try {
       const productos = await this.zapatos.find({
         relations: ['precioRangos'],
@@ -87,10 +338,35 @@ export class WhatsappService {
       // Solo pregunta dónde están: se da la dirección y no se retoma la pregunta anterior.
       if (direccion && !encontrados.length) return direccion;
       const contexto = this.contextos.get(clave);
+
+      // «2» o «la segunda» después de ver las opciones con fotos.
+      const numero = opcionElegida(texto);
+      if (numero !== null && contexto?.ofrecidas?.[numero - 1]) {
+        return con(
+          await this.elegirOpcion(
+            contexto.ofrecidas[numero - 1],
+            clave,
+            remitente,
+          ),
+        );
+      }
+
+      // «una bota negra en 27»: sin nombrar un modelo, se buscan opciones y se muestran con foto.
+      if (!encontrados.length && tipoDeMensaje(texto) !== 'saludo') {
+        const criterios = extraerCriterios(
+          texto,
+          await this.catalogo.colores(),
+        );
+        // Un color suelto («café», «y en negro») es respuesta a la pregunta anterior si hay una.
+        if (hayBusqueda(criterios) && (criterios.tipo !== null || !contexto)) {
+          return con(await this.opciones(clave, criterios, 'texto'));
+        }
+      }
+
       // «café», «16» o «15 al 17» sin nombrar el modelo: se toma como respuesta a la pregunta anterior.
       if (
         !encontrados.length &&
-        contexto &&
+        contexto?.zapatoId &&
         tipoDeMensaje(texto) !== 'saludo'
       ) {
         const previo = productos.find((p) => p.id === contexto.zapatoId);
@@ -104,45 +380,17 @@ export class WhatsappService {
       }
       if (encontrados.length > 1) return con(respuestaVarios(encontrados));
 
-      const zapato = productos.find((p) => p.id === encontrados[0].id)!;
-      const filas = await this.inventario.find({
-        where: { zapatoId: zapato.id },
-        relations: ['color'],
+      const zapato = await this.zapatos.findOne({
+        where: { id: encontrados[0].id },
+        relations: ['precioRangos'],
       });
-      const rangos = zapato.precioRangos ?? [];
-      const base = Number(zapato.precioPublico);
-      const ficha = armarFicha(
-        filas.map((f) => ({
-          talla: f.talla,
-          cantidad: f.cantidad,
-          color: f.color?.nombre,
-        })),
-        rangos,
-        base,
-      );
+      if (!zapato) return SIN_RESULTADO;
+      const ficha = await this.fichaDe(zapato);
       const memoria =
         contexto && contexto.zapatoId === zapato.id ? contexto : null;
-      const paso = pasoConversacion(
-        zapato,
-        ficha,
-        rangos,
-        base,
-        texto,
-        memoria,
-        paginaDe(zapato),
+      return con(
+        await this.paso(zapato, ficha, texto, clave, remitente, memoria),
       );
-      this.contextos.set(clave, {
-        zapatoId: zapato.id,
-        color: paso.color,
-        linkEnviado: paso.linkEnviado,
-        talla: paso.talla,
-      });
-      // Las preguntas guiadas y los textos con link salen tal cual; la IA solo da naturalidad al resto.
-      const cuerpo =
-        paso.guiada || paso.texto.includes('http')
-          ? paso.texto
-          : await this.pulir(paso.texto, texto, remitente);
-      return con(cuerpo);
     } catch (e) {
       // Sin detalles ni mensajes del cliente en el registro.
       this.logger.error(`Consulta de WhatsApp: ${(e as Error).message}`);
@@ -174,15 +422,23 @@ export class WhatsappService {
 
   /** Cuenta por cliente (solo un resumen del número, nunca el número) y por hora. */
   private permitirIa(remitente: string) {
-    const id = createHash('sha256')
-      .update(remitente || 'anonimo')
-      .digest('hex');
+    return this.contar(this.usos, this.claveDe(remitente), MAX_IA_POR_HORA);
+  }
+
+  private permitirFoto(clave: string) {
+    return this.contar(this.fotos, clave, MAX_FOTOS_POR_HORA);
+  }
+
+  private contar(
+    mapa: Map<string, { n: number; desde: number }>,
+    id: string,
+    tope: number,
+  ) {
     const ahora = Date.now();
-    for (const [k, v] of this.usos)
-      if (ahora - v.desde > 3600000) this.usos.delete(k);
-    const u = this.usos.get(id) ?? { n: 0, desde: ahora };
+    for (const [k, v] of mapa) if (ahora - v.desde > 3600000) mapa.delete(k);
+    const u = mapa.get(id) ?? { n: 0, desde: ahora };
     u.n++;
-    this.usos.set(id, u);
-    return u.n <= MAX_IA_POR_HORA;
+    mapa.set(id, u);
+    return u.n <= tope;
   }
 }

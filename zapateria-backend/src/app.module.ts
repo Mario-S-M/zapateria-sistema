@@ -39,6 +39,7 @@ import { CodigoAcceso } from './entities/codigo-acceso.entity';
 import { Cuenta } from './entities/cuenta.entity';
 import { ConversacionWa } from './entities/conversacion-wa.entity';
 import { MensajeWa } from './entities/mensaje-wa.entity';
+import { FotoWa } from './entities/foto-wa.entity';
 import { EnviosModule } from './correo/envios.module';
 import { AuthModule } from './auth/auth.module';
 import { MovimientosModule } from './movimientos/movimientos.module';
@@ -81,6 +82,7 @@ import { PublicacionModule } from './publicacion/publicacion.module';
         Cuenta,
         ConversacionWa,
         MensajeWa,
+        FotoWa,
       ],
       synchronize: true,
       retryAttempts: 3,

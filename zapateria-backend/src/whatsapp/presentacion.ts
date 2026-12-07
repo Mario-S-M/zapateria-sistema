@@ -45,7 +45,7 @@ export const PRESENTACION =
 /** Primer mensaje de la conversación: el bot siempre se presenta antes de contestar. */
 export function conPresentacion(tipo: TipoMensaje, respuesta: string): string {
   if (tipo === 'saludo') {
-    return `${PRESENTACION}\n\n¿Estás buscando algún calzado en especial? Cuéntame qué modelo tienes en mente y, si quieres, tu talla y color, y con gusto te digo qué tenemos 😊\nPor ejemplo: «Karemboo 090 talla 16 color café».`;
+    return `${PRESENTACION}\n\n¿Estás buscando algún calzado en especial? Cuéntame qué modelo tienes en mente y, si quieres, tu talla y color, y con gusto te digo qué tenemos 😊`;
   }
   return `${PRESENTACION} Con mucho gusto te ayudo con lo que buscas:\n\n${respuesta}`;
 }

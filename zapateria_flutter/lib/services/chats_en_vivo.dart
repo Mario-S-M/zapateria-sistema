@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:zapateria_flutter/models/chat_models.dart';
@@ -31,6 +32,15 @@ class ChatsApi {
 
   Future<void> marcarLeido(String id) async {
     await apiClient.dio.post('/chats/$id/leido');
+  }
+
+  /// Foto privada que mandó el cliente (el servidor la baja de Twilio con sus credenciales).
+  Future<Uint8List> foto(String mensajeId) async {
+    final r = await apiClient.dio.get<List<int>>(
+      '/chats/mensajes/$mensajeId/foto',
+      options: Options(responseType: ResponseType.bytes),
+    );
+    return Uint8List.fromList(r.data ?? const []);
   }
 }
 
@@ -87,6 +97,18 @@ class ChatsEnVivo extends ChangeNotifier {
   Timer? _reintento;
   int _intentos = 0;
   bool _cerrado = false;
+
+  final Map<String, Future<Uint8List>> _fotos = {};
+
+  /// Foto privada de un mensaje; se guarda para no pedirla otra vez al volver a pintar.
+  Future<Uint8List> fotoDe(String mensajeId) => _fotos.putIfAbsent(mensajeId, () {
+        final f = _api.foto(mensajeId);
+        f.catchError((_) {
+          _fotos.remove(mensajeId); // si falló, se vuelve a intentar la próxima vez
+          return Uint8List(0);
+        });
+        return f;
+      });
 
   List<MensajeChat> mensajesDe(String id) => _mensajes[id] ?? const [];
   bool botEscribiendo(String id) => _botEscribiendo.contains(id);

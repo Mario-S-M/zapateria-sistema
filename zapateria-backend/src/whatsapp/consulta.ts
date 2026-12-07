@@ -403,7 +403,7 @@ export function respuestaProducto(
 }
 
 export const AYUDA =
-  '¡Hola de nuevo! 😊 ¿Estás buscando algún calzado en especial? Cuéntame qué modelo tienes en mente y, si quieres, tu talla y color, y con gusto te digo qué tenemos. Por ejemplo: «Karemboo 090 talla 16 color café».';
+  '¡Hola de nuevo! 😊 ¿Estás buscando algún calzado en especial? Cuéntame qué modelo tienes en mente y, si quieres, tu talla y color, y con gusto te digo qué tenemos.';
 
 export const respuestaVarios = (modelos: Producto[]) =>
   `¡Tenemos varios que podrían gustarte! 😊\n${modelos
@@ -414,4 +414,4 @@ export const respuestaVarios = (modelos: Producto[]) =>
     )}\n¿Cuál te llama la atención? Dime su nombre y número de modelo y te cuento los detalles.`;
 
 export const SIN_RESULTADO =
-  'Mmm, no encontré ese modelo 🤔 ¿Me ayudas con su nombre y número de modelo? Por ejemplo «Karemboo 090».';
+  'Mmm, no encontré ese modelo 🤔 ¿Me ayudas con su nombre y número de modelo?';

@@ -131,6 +131,26 @@ void main() {
     expect(find.text('Con gusto, ¿qué talla buscas?'), findsOneWidget);
   });
 
+  testWidgets('muestra las fotos: la del cliente (privada) y la de una opción del bot (pública)', (t) async {
+    api.mensajesPorChat = {
+      'c1': [
+        MensajeChat.fromJson({...msg('f1', 'c1', 'cliente', '📷 Foto'), 'fotoPrivada': true}),
+        MensajeChat.fromJson({
+          ...msg('f2', 'c1', 'bot', '1️⃣ *bota minera M1*'),
+          'fotoUrl': 'https://aragorn-system.com/uploads/zapatos/a.jpg',
+        }),
+      ],
+    };
+    await montar(t);
+    await t.tap(find.byKey(const ValueKey('chat-c1')));
+    await esperar(t);
+    expect(find.byKey(const ValueKey('foto-f1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('foto-f2')), findsOneWidget);
+    expect(api.fotosPedidas, ['f1'], reason: 'solo la privada se pide al servidor');
+    expect(find.text('📷 Foto'), findsNothing, reason: 'la etiqueta vacía no se repite bajo la foto');
+    expect(find.textContaining('bota minera'), findsWidgets);
+  });
+
   testWidgets('pasadas 24 horas avisa y no deja escribir', (t) async {
     api.lista = [
       ConversacionChat.fromJson({...conv('c1'), 'puedeResponder': false}),

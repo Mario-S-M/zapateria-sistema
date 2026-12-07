@@ -1,0 +1,308 @@
+import { precioParaTalla, RangoPrecio } from '../publicacion/ficha';
+import { sinAcentos } from './consulta';
+
+/** Una existencia del inventario con los datos del calzado (una fila por color y talla). */
+export interface FilaCatalogo {
+  zapatoId: string;
+  nombre: string;
+  modelo: string;
+  categoria: string | null;
+  foto: string | null;
+  precioBase: number;
+  rangos: RangoPrecio[];
+  color: string | null;
+  talla: number;
+  cantidad: number;
+}
+
+/** Lo que el cliente busca. Todo es opcional; se toma de su texto o de una foto. */
+export interface Criterios {
+  /** Clave de TIPOS: «bota», «tenis», «sandalia»… */
+  tipo: string | null;
+  /** Raíz del color buscado («negr» para negro o negra). */
+  color: string | null;
+  /** Como lo escribió el cliente, para repetírselo («negra»). */
+  colorTexto: string | null;
+  talla: number | null;
+}
+
+export interface Opcion {
+  zapatoId: string;
+  titulo: string;
+  foto: string | null;
+  colores: string[];
+  tallas: number[];
+  /** Precio de la talla pedida o, sin ella, el más bajo. */
+  precio: number;
+  /** true si tiene la talla pedida (en el color pedido, si lo hay). */
+  conTalla: boolean;
+}
+
+export interface Resultado {
+  /**
+   * 0 = coincide con todo; 1 = sin el color; 2 = sin la talla; 3 = solo el tipo;
+   * -1 = no hay nada parecido.
+   */
+  nivel: 0 | 1 | 2 | 3 | -1;
+  opciones: Opcion[];
+  /** Cuántos coinciden en total (puede ser más que las opciones que se muestran). */
+  total: number;
+}
+
+interface Tipo {
+  clave: string;
+  /** Palabras con las que lo nombra el cliente. */
+  palabras: string[];
+  /** Categorías del inventario (sin acentos ni mayúsculas) que cuentan como este tipo. */
+  categorias: string[];
+  /** Palabras del nombre del calzado que también lo hacen de este tipo. */
+  enNombre: string[];
+}
+
+/** El orden importa: «bota de plástico» se revisa antes que «bota». */
+export const TIPOS: Tipo[] = [
+  {
+    clave: 'bota de plástico',
+    palabras: ['plastico'],
+    categorias: ['bota de plastico'],
+    enNombre: ['plastico'],
+  },
+  {
+    clave: 'bota',
+    palabras: ['bota', 'botas', 'botin', 'botines', 'botita', 'botitas'],
+    categorias: ['bota', 'bota de plastico'],
+    enNombre: ['bota', 'botin', 'botines'],
+  },
+  {
+    clave: 'tenis',
+    palabras: ['tenis', 'tennis'],
+    categorias: ['tennis'],
+    enNombre: ['tenis', 'tennis'],
+  },
+  {
+    clave: 'deportivo',
+    palabras: ['deportivo', 'deportivos', 'deportiva', 'deportivas'],
+    categorias: ['deportivo', 'tennis'],
+    enNombre: ['deportivo'],
+  },
+  {
+    clave: 'sandalia',
+    palabras: ['sandalia', 'sandalias', 'chancla', 'chanclas', 'chancleta'],
+    categorias: ['sandalia'],
+    enNombre: ['sandalia', 'chancla'],
+  },
+  {
+    clave: 'huarache',
+    palabras: ['huarache', 'huaraches'],
+    categorias: ['huarache'],
+    enNombre: ['huarache'],
+  },
+  {
+    clave: 'pantufla',
+    palabras: ['pantufla', 'pantuflas'],
+    categorias: ['pantufla'],
+    enNombre: ['pantufla'],
+  },
+  {
+    clave: 'escolar',
+    palabras: ['escolar', 'escolares', 'colegial'],
+    categorias: ['escolar'],
+    enNombre: ['escolar'],
+  },
+  {
+    clave: 'formal',
+    palabras: ['formal', 'formales', 'vestir'],
+    categorias: ['formal'],
+    enNombre: [],
+  },
+  {
+    clave: 'casual',
+    palabras: ['casual', 'casuales'],
+    categorias: ['casual'],
+    enNombre: [],
+  },
+];
+
+/** «negra», «negro» y «negros» comparten raíz. */
+export const raiz = (p: string) =>
+  sinAcentos(p)
+    .replace(/[^a-z]/g, '')
+    .replace(/(es|s)$/, '')
+    .replace(/[aeo]$/, '');
+
+const aDecimales = (t: string) =>
+  t.replace(/(\d{1,2})\s*(?:y\s*)?(?:1\/2|medio)\b/g, '$1.5');
+
+/** Raíces de los colores del inventario («cafe/beige» → caf, beig). */
+function raicesDeColores(colores: string[]): Set<string> {
+  const r = new Set<string>();
+  for (const c of colores) {
+    for (const parte of sinAcentos(c).split(/[^a-z]+/)) {
+      const x = raiz(parte);
+      if (x.length >= 3) r.add(x);
+    }
+  }
+  return r;
+}
+
+/** Lee tipo, color y talla de lo que escribió el cliente. */
+export function extraerCriterios(
+  texto: string,
+  coloresDelCatalogo: string[],
+): Criterios {
+  const n = aDecimales(sinAcentos(texto)).replace(',', '.');
+  const palabras = n.split(/[^a-z]+/).filter(Boolean);
+  const tipo = TIPOS.find((t) => t.palabras.some((p) => palabras.includes(p)));
+
+  const raices = raicesDeColores(coloresDelCatalogo);
+  let color: string | null = null;
+  let colorTexto: string | null = null;
+  for (const p of palabras) {
+    const x = raiz(p);
+    if (x.length >= 3 && raices.has(x)) {
+      color = x;
+      colorTexto = p;
+      break;
+    }
+  }
+
+  const numero = [...n.matchAll(/\b(\d{1,2}(?:\.5)?)\b/g)]
+    .map((m) => Number(m[1]))
+    .find((v) => v >= 1 && v <= 45);
+
+  return {
+    tipo: tipo?.clave ?? null,
+    color,
+    colorTexto,
+    talla: numero ?? null,
+  };
+}
+
+/** El nombre del color del inventario que corresponde a una raíz («negr» → «Negro/Gris»). */
+export function colorDe(
+  colores: string[],
+  color: string | null,
+): string | null {
+  if (!color) return null;
+  return (
+    colores.find((c) =>
+      sinAcentos(c)
+        .split(/[^a-z]+/)
+        .some((p) => raiz(p) === color),
+    ) ?? null
+  );
+}
+
+/** Solo se trata como búsqueda abierta si dice qué tipo o qué color quiere. */
+export const hayBusqueda = (c: Criterios) => !!(c.tipo || c.color);
+
+const esDelTipo = (f: FilaCatalogo, clave: string): boolean => {
+  const tipo = TIPOS.find((t) => t.clave === clave);
+  if (!tipo) return false;
+  const cat = sinAcentos(f.categoria ?? '');
+  if (tipo.categorias.includes(cat)) return true;
+  const nombre = sinAcentos(f.nombre).split(/[^a-z]+/);
+  return tipo.enNombre.some((p) => nombre.includes(p));
+};
+
+const colorCoincide = (f: FilaCatalogo, color: string): boolean =>
+  !!f.color &&
+  sinAcentos(f.color)
+    .split(/[^a-z]+/)
+    .some((p) => raiz(p) === color);
+
+/**
+ * Busca opciones con existencia. Si no hay nada que cumpla todo, va soltando un criterio a la
+ * vez (primero el color, luego la talla) para ofrecer algo parecido en lugar de «no hay».
+ */
+export function buscarOpciones(
+  c: Criterios,
+  filas: FilaCatalogo[],
+  max = 3,
+): Resultado {
+  const conStock = filas.filter((f) => f.cantidad > 0);
+  const delTipo = c.tipo
+    ? conStock.filter((f) => esDelTipo(f, c.tipo!))
+    : conStock;
+
+  const niveles: {
+    nivel: 0 | 1 | 2 | 3;
+    filas: FilaCatalogo[];
+    vale: boolean;
+  }[] = [
+    {
+      nivel: 0,
+      vale: true,
+      filas: delTipo.filter(
+        (f) =>
+          (!c.color || colorCoincide(f, c.color)) &&
+          (c.talla === null || f.talla === c.talla),
+      ),
+    },
+    {
+      nivel: 1,
+      vale: !!c.color && c.talla !== null,
+      filas: delTipo.filter((f) => c.talla === null || f.talla === c.talla),
+    },
+    {
+      nivel: 2,
+      vale: !!c.color && c.talla !== null,
+      filas: delTipo.filter((f) => !c.color || colorCoincide(f, c.color)),
+    },
+    { nivel: 3, vale: !!c.tipo, filas: delTipo },
+  ];
+
+  for (const n of niveles) {
+    if (!n.vale || !n.filas.length) continue;
+    // Si no se pidió ni color ni talla, es la búsqueda por tipo (nivel 0).
+    const porZapato = new Map<string, FilaCatalogo[]>();
+    for (const f of n.filas) {
+      porZapato.set(f.zapatoId, [...(porZapato.get(f.zapatoId) ?? []), f]);
+    }
+    const ordenados = [...porZapato.values()].sort(
+      (a, b) =>
+        b.reduce((s, f) => s + f.cantidad, 0) -
+          a.reduce((s, f) => s + f.cantidad, 0) ||
+        a[0].nombre.localeCompare(b[0].nombre),
+    );
+    const opciones = ordenados.slice(0, max).map((rows) =>
+      aOpcion(
+        rows[0],
+        filas.filter((f) => f.zapatoId === rows[0].zapatoId && f.cantidad > 0),
+        c,
+      ),
+    );
+    return { nivel: n.nivel, opciones, total: ordenados.length };
+  }
+  return { nivel: -1, opciones: [], total: 0 };
+}
+
+function aOpcion(f: FilaCatalogo, todas: FilaCatalogo[], c: Criterios): Opcion {
+  const tallas = [...new Set(todas.map((x) => x.talla))].sort((a, b) => a - b);
+  const colores = [
+    ...new Set(
+      todas
+        .filter((x) => !c.color || colorCoincide(x, c.color))
+        .map((x) => x.color)
+        .filter((x): x is string => !!x),
+    ),
+  ];
+  const todosLosColores = [
+    ...new Set(todas.map((x) => x.color).filter((x): x is string => !!x)),
+  ];
+  const conTalla =
+    c.talla !== null &&
+    todas.some(
+      (x) => x.talla === c.talla && (!c.color || colorCoincide(x, c.color)),
+    );
+  const talla = conTalla ? c.talla! : tallas[0];
+  return {
+    zapatoId: f.zapatoId,
+    titulo: `${f.nombre} ${f.modelo}`.trim(),
+    foto: f.foto,
+    colores: colores.length ? colores : todosLosColores,
+    tallas,
+    precio: precioParaTalla(talla, f.rangos, f.precioBase),
+    conTalla,
+  };
+}
