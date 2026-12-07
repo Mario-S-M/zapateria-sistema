@@ -68,6 +68,20 @@ const ORDINALES: Record<string, number> = {
 };
 
 /** «2», «la 2», «opción 2» o «la segunda»: cuál de las opciones ofrecidas eligió (1 a 3). */
+/** «más», «otras» o «ver más opciones»: quiere ver las siguientes opciones. */
+export function pideMas(texto: string): boolean {
+  const t = texto
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return /^(?:ver |quiero ver |muestrame |ensename |dame |manda |mandame )?(?:mas|otras|otros|otra|otro)(?: opciones| modelos| fotos)?$/.test(
+    t,
+  );
+}
+
 export function opcionElegida(texto: string): number | null {
   const t = texto
     .normalize('NFD')
@@ -217,11 +231,21 @@ export class WhatsappService {
     criterios: Criterios,
     origen: 'texto' | 'foto' | 'modelos',
     ids?: string[],
+    desde = 0,
   ): Promise<Salida[]> {
     const filas = await this.catalogo.filas();
     const resultado = ids
       ? opcionesDeZapatos(ids, filas)
-      : buscarOpciones(criterios, filas);
+      : buscarOpciones(criterios, filas, 3, desde);
+    if (desde > 0 && !resultado.opciones.length) {
+      return [
+        {
+          tipo: 'texto',
+          texto:
+            'Ya te mostré todo lo que tengo con esas características 😊 Si quieres, dime otro color o número y busco de nuevo.',
+        },
+      ];
+    }
     this.contextos.set(clave, {
       zapatoId: '',
       color: null,
@@ -229,6 +253,7 @@ export class WhatsappService {
       talla: criterios.talla,
       criterios,
       ofrecidas: resultado.opciones.map((o) => o.zapatoId),
+      desde,
     });
     return salidasDeOpciones(criterios, resultado, origen, (r) =>
       this.catalogo.urlFoto(r),
@@ -395,6 +420,24 @@ export class WhatsappService {
       // Solo pregunta dónde están: se da la dirección y no se retoma la pregunta anterior.
       if (direccion && !encontrados.length) return direccion;
       const contexto = this.contextos.get(clave);
+
+      // «más»: las siguientes opciones de la misma búsqueda.
+      if (
+        pideMas(texto) &&
+        contexto?.criterios &&
+        contexto.ofrecidas?.length &&
+        hayBusqueda(contexto.criterios)
+      ) {
+        return con(
+          await this.opciones(
+            clave,
+            contexto.criterios,
+            'texto',
+            undefined,
+            (contexto.desde ?? 0) + contexto.ofrecidas.length,
+          ),
+        );
+      }
 
       // «2» o «la segunda» después de ver las opciones con fotos.
       const numero = opcionElegida(texto);

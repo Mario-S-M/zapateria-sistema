@@ -112,6 +112,8 @@ export interface Resultado {
   opciones: Opcion[];
   /** Cuántos coinciden en total (puede ser más que las opciones que se muestran). */
   total: number;
+  /** Desde qué posición de las coincidencias se muestran (0 = las primeras). */
+  desde?: number;
 }
 
 interface Tipo {
@@ -312,6 +314,7 @@ export function buscarOpciones(
   c: Criterios,
   filas: FilaCatalogo[],
   max = 3,
+  desde = 0,
 ): Resultado {
   const conStock = filas.filter((f) => f.cantidad > 0);
   // El público (dama, caballero, niños) se mantiene en todos los niveles: no se relaja.
@@ -327,18 +330,21 @@ export function buscarOpciones(
         esDelPublico(tallasPorZapato.get(f.zapatoId) ?? [], c.publico!),
       )
     : conStock;
-  // Niña o niño: se usa lo que la IA marcó; el calzado sin marca de género no se descarta.
+  // Niña o niño: solo lo marcado para ese género (o unisex). Lo que no tiene marca de género
+  // solo se ofrece si no hay nada marcado, para no mezclar modelos de niño con los de niña.
   const GENEROS = ['dama', 'caballero', 'nina', 'nino', 'unisex'];
-  const delGenero = c.genero
-    ? delPublico.filter((f) => {
-        const t = f.caracteristicas ?? [];
-        return (
-          t.includes(c.genero!) ||
-          t.includes('unisex') ||
-          !t.some((x) => GENEROS.includes(x))
+  let delGenero = delPublico;
+  if (c.genero) {
+    const marcados = delPublico.filter((f) => {
+      const t = f.caracteristicas ?? [];
+      return t.includes(c.genero!) || t.includes('unisex');
+    });
+    delGenero = marcados.length
+      ? marcados
+      : delPublico.filter(
+          (f) => !(f.caracteristicas ?? []).some((x) => GENEROS.includes(x)),
         );
-      })
-    : delPublico;
+  }
   let delTipo = c.tipo
     ? delGenero.filter((f) => esDelTipo(f, c.tipo!))
     : delGenero;
@@ -394,14 +400,14 @@ export function buscarOpciones(
           a.reduce((s, f) => s + f.cantidad, 0) ||
         a[0].nombre.localeCompare(b[0].nombre),
     );
-    const opciones = ordenados.slice(0, max).map((rows) =>
+    const opciones = ordenados.slice(desde, desde + max).map((rows) =>
       aOpcion(
         rows[0],
         filas.filter((f) => f.zapatoId === rows[0].zapatoId && f.cantidad > 0),
         c,
       ),
     );
-    return { nivel: n.nivel, opciones, total: ordenados.length };
+    return { nivel: n.nivel, opciones, total: ordenados.length, desde };
   }
   return { nivel: -1, opciones: [], total: 0 };
 }

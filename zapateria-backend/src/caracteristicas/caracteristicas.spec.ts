@@ -212,3 +212,38 @@ describe('respaldo cuando se acaba OpenRouter', () => {
     expect(await c.hayCreditos()).toBe(true);
   });
 });
+
+describe('niña o niño en la búsqueda', () => {
+  const infantil = (
+    id: string,
+    nombre: string,
+    car: string[],
+  ): FilaCatalogo => ({
+    ...fila(id, nombre, car),
+    talla: 19,
+  });
+  const c = extraerCriterios('zapatos para niña', []);
+
+  it('no mezcla: ofrece lo marcado niña o unisex y deja fuera lo de niño y lo sin marca', () => {
+    const filas = [
+      infantil('a', 'Moño', ['nina']),
+      infantil('b', 'Carros', ['nino']),
+      infantil('c', 'Escolar', ['unisex']),
+      infantil('d', 'Sin marca', []),
+    ];
+    const ids = buscarOpciones(c, filas)
+      .opciones.map((o) => o.zapatoId)
+      .sort();
+    expect(ids).toEqual(['a', 'c']);
+  });
+
+  it('si nadie está marcado, recurre a los que no tienen marca', () => {
+    const filas = [
+      infantil('d', 'Sin marca', []),
+      infantil('b', 'Carros', ['nino']),
+    ];
+    expect(buscarOpciones(c, filas).opciones.map((o) => o.zapatoId)).toEqual([
+      'd',
+    ]);
+  });
+});

@@ -103,6 +103,9 @@ function introduccion(
   if (origen === 'modelos' && r.nivel === 0) {
     return '¡Tenemos varios modelos con ese nombre! 😊 Mira cuáles 👇';
   }
+  if ((r.desde ?? 0) > 0 && r.opciones.length) {
+    return 'Claro 😊 Mira otras opciones 👇';
+  }
   const foto = origen === 'foto';
   switch (r.nivel) {
     case 0:
@@ -161,13 +164,13 @@ export function salidasDeOpciones(
     );
   });
 
-  const mas = r.total - r.opciones.length;
+  const mas = r.total - (r.desde ?? 0) - r.opciones.length;
   salidas.push({
     tipo: 'botones',
     texto:
       '¿Cuál te gusta? Toca una opción 👇' +
       (mas > 0
-        ? `\nTengo ${mas} más; dime color o talla y te muestro otras.`
+        ? `\nTengo ${mas} más. Si ninguna te convence, escribe «más» y te muestro otras.`
         : ''),
     botones: r.opciones.map((o, i) => ({
       // El número coincide con el de cada foto; así el título nunca se corta.
