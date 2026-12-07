@@ -124,4 +124,16 @@ describe('alternativas en lugar de «ya no hay»', () => {
       '¿O buscabas algo diferente?',
     );
   });
+
+  it('con niña pedida, las alternativas no incluyen lo que no tiene género marcado', () => {
+    const k = { ...criterios, genero: 'nina' as const, talla: 19 };
+    const filas = [
+      { ...con('a', 19, 'Rojo'), caracteristicas: ['nina'] },
+      { ...con('b', 19, 'Azul'), caracteristicas: ['nino'] },
+      { ...con('c', 19, 'Verde'), caracteristicas: [] },
+      { ...con('d', 20, 'Rosa'), caracteristicas: ['unisex'] },
+    ];
+    const r = buscarAlternativas(k, filas, ['a']);
+    expect(r.opciones.map((o) => o.zapatoId)).toEqual(['d']);
+  });
 });

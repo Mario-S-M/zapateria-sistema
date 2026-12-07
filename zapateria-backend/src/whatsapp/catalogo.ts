@@ -424,7 +424,15 @@ export function buscarAlternativas(
   vistas: string[],
   max = 3,
 ): Resultado {
-  const sinVistas = filas.filter((f) => !vistas.includes(f.zapatoId));
+  // Con género pedido, las alternativas solo incluyen lo marcado para ese género o unisex:
+  // lo que no tiene marca no se ofrece para no mezclar niña con niño.
+  const delGenero = (f: FilaCatalogo) =>
+    !c.genero ||
+    !!f.caracteristicas?.includes(c.genero) ||
+    !!f.caracteristicas?.includes('unisex');
+  const sinVistas = filas.filter(
+    (f) => !vistas.includes(f.zapatoId) && delGenero(f),
+  );
   const intentos: {
     alternativa: 'otro_color' | 'cerca' | 'otras_tallas';
     criterios: Criterios;
