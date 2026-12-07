@@ -397,10 +397,10 @@ class ZapatoModel {
       codigoNormalizado: json['codigoNormalizado'] as String?,
       colores: colores,
       precioRangos: precioRangos,
+      caracteristicas: (json['caracteristicas'] as List? ?? const []).whereType<String>().toList(),
       createdAt: json['createdAt'] as String,
       updatedAt: json['updatedAt'] as String,
     );
-      caracteristicas: (json['caracteristicas'] as List? ?? const []).whereType<String>().toList(),
   }
 
   Map<String, dynamic> toJson() {
