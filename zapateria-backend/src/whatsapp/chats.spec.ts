@@ -400,6 +400,34 @@ describe('webhook con chats', () => {
     expect(chats.registrarBot).not.toHaveBeenCalled();
   });
 
+  it('con fotos y botones contesta a Twilio de inmediato y los manda en segundo plano', async () => {
+    const { controlador, chats, whatsapp, cuerpo, firma, eventos } =
+      armar('bot');
+    whatsapp.recibir = jest.fn(async () => [
+      { tipo: 'texto', texto: 'Mira' },
+      { tipo: 'foto', texto: '1', mediaUrl: 'https://x/1.jpg' },
+    ]);
+    let enviadas: any[] = [];
+    let termino: () => void = () => undefined;
+    const fin = new Promise<void>((r) => (termino = r));
+    (controlador as any).salidas = {
+      enviar: jest.fn(async (_d: any, s: any[]) => {
+        await new Promise((r) => setTimeout(r, 30));
+        enviadas = s;
+        termino();
+      }),
+    };
+    const r = await controlador.webhook(cuerpo, firma);
+    expect(r).toContain('<Response></Response>');
+    expect(enviadas).toHaveLength(0); // todavía no terminaba de mandarlos
+    expect(eventos).toEqual(['escribiendo']); // sigue «escribiendo…» hasta que termine
+    await fin;
+    await new Promise((r) => setTimeout(r, 5));
+    expect(enviadas).toHaveLength(2);
+    expect(eventos).toEqual(['escribiendo', 'listo']);
+    expect(chats.registrarBot).not.toHaveBeenCalled(); // el emisor deja constancia de cada uno
+  });
+
   it('si no se puede guardar el chat, el bot contesta igual', async () => {
     const { controlador, chats, cuerpo, firma } = armar('bot');
     chats.registrarEntrante = jest.fn(async () => {

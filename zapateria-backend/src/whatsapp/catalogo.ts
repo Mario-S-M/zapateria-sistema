@@ -24,7 +24,51 @@ export interface Criterios {
   /** Como lo escribió el cliente, para repetírselo («negra»). */
   colorTexto: string | null;
   talla: number | null;
+  /** A quién va dirigido; se deduce de las tallas porque el inventario no tiene ese dato. */
+  publico: Publico | null;
 }
+
+export type Publico = 'dama' | 'caballero' | 'infantil';
+
+/**
+ * El inventario no dice si un calzado es de dama, caballero o niños, pero las tallas (en cm)
+ * lo delatan: infantil llega hasta 21.5; dama tiene tallas de 22 a 27 y no empieza en 26;
+ * caballero llega a 27.5 o más. Es una deducción, no un dato.
+ */
+export function esDelPublico(tallas: number[], publico: Publico): boolean {
+  if (!tallas.length) return false;
+  const min = Math.min(...tallas);
+  const max = Math.max(...tallas);
+  switch (publico) {
+    case 'infantil':
+      return min <= 21.5;
+    case 'dama':
+      return max >= 22 && min <= 27 && min < 26;
+    case 'caballero':
+      return max >= 27.5;
+  }
+}
+
+const PUBLICO_PALABRAS: Record<string, Publico> = {
+  dama: 'dama',
+  damas: 'dama',
+  mujer: 'dama',
+  mujeres: 'dama',
+  senora: 'dama',
+  senorita: 'dama',
+  caballero: 'caballero',
+  caballeros: 'caballero',
+  hombre: 'caballero',
+  hombres: 'caballero',
+  nina: 'infantil',
+  ninas: 'infantil',
+  nino: 'infantil',
+  ninos: 'infantil',
+  nena: 'infantil',
+  infantil: 'infantil',
+  infantiles: 'infantil',
+  bebe: 'infantil',
+};
 
 export interface Opcion {
   zapatoId: string;
@@ -191,11 +235,15 @@ export function extraerCriterios(
     .map((m) => Number(m[1]))
     .find((v) => v >= 1 && v <= 45);
 
+  const publico =
+    palabras.map((p) => PUBLICO_PALABRAS[p]).find((x) => !!x) ?? null;
+
   return {
     tipo: tipo?.clave ?? null,
     color,
     colorTexto,
     talla: numero ?? null,
+    publico,
   };
 }
 
@@ -215,7 +263,7 @@ export function colorDe(
 }
 
 /** Solo se trata como búsqueda abierta si dice qué tipo o qué color quiere. */
-export const hayBusqueda = (c: Criterios) => !!(c.tipo || c.color);
+export const hayBusqueda = (c: Criterios) => !!(c.tipo || c.color || c.publico);
 
 const esDelTipo = (f: FilaCatalogo, clave: string): boolean => {
   const tipo = TIPOS.find((t) => t.clave === clave);
@@ -242,9 +290,22 @@ export function buscarOpciones(
   max = 3,
 ): Resultado {
   const conStock = filas.filter((f) => f.cantidad > 0);
-  const delTipo = c.tipo
-    ? conStock.filter((f) => esDelTipo(f, c.tipo!))
+  // El público (dama, caballero, niños) se mantiene en todos los niveles: no se relaja.
+  const tallasPorZapato = new Map<string, number[]>();
+  for (const f of conStock) {
+    tallasPorZapato.set(f.zapatoId, [
+      ...(tallasPorZapato.get(f.zapatoId) ?? []),
+      f.talla,
+    ]);
+  }
+  const delPublico = c.publico
+    ? conStock.filter((f) =>
+        esDelPublico(tallasPorZapato.get(f.zapatoId) ?? [], c.publico!),
+      )
     : conStock;
+  const delTipo = c.tipo
+    ? delPublico.filter((f) => esDelTipo(f, c.tipo!))
+    : delPublico;
 
   const niveles: {
     nivel: 0 | 1 | 2 | 3;
@@ -270,7 +331,7 @@ export function buscarOpciones(
       vale: !!c.color && c.talla !== null,
       filas: delTipo.filter((f) => !c.color || colorCoincide(f, c.color)),
     },
-    { nivel: 3, vale: !!c.tipo, filas: delTipo },
+    { nivel: 3, vale: !!(c.tipo || c.publico), filas: delTipo },
   ];
 
   for (const n of niveles) {
@@ -309,6 +370,7 @@ export function opcionesDeZapatos(
     color: null,
     colorTexto: null,
     talla: null,
+    publico: null,
   };
   const conStock = filas.filter(
     (f) => f.cantidad > 0 && ids.includes(f.zapatoId),

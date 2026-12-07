@@ -391,6 +391,7 @@ export class WhatsappService {
           color: null,
           colorTexto: null,
           talla: null,
+          publico: null,
         };
         const salidas = await this.opciones(
           clave,

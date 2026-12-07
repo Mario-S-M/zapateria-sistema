@@ -188,5 +188,6 @@ export function criteriosDeFoto(a: AnalisisFoto): Criterios {
     color: color ? raiz(color) : null,
     colorTexto: color,
     talla: null,
+    publico: null,
   };
 }

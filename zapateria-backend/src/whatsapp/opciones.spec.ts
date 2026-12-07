@@ -2,6 +2,7 @@
 import {
   buscarOpciones,
   colorDe,
+  esDelPublico,
   extraerCriterios,
   FilaCatalogo,
   hayBusqueda,
@@ -23,7 +24,7 @@ import {
 } from './vision';
 import { Plantillas, variablesDeBotones } from './plantillas';
 import { SalidasService } from './salidas.service';
-import { enviarContenido, enviarWhatsapp } from './enviar';
+import { enviarContenido, enviarWhatsapp, esperarSalida } from './enviar';
 
 const ID = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -149,7 +150,7 @@ describe('búsqueda en el inventario', () => {
     expect(buscarOpciones(c('pantuflas'), FILAS).nivel).toBe(-1);
     expect(buscarOpciones(c('sandalias'), FILAS).nivel).toBe(0);
     const solo = buscarOpciones(
-      { tipo: 'bota', color: null, colorTexto: null, talla: 40 },
+      { tipo: 'bota', color: null, colorTexto: null, talla: 40, publico: null },
       FILAS,
     );
     expect(solo.nivel).toBe(3);
@@ -200,11 +201,17 @@ describe('mensajes con fotos y botones', () => {
     expect(botones.tipo).toBe('botones');
     expect(botones.botones).toHaveLength(1);
     expect(botones.botones[0].id).toBe(`${PREFIJO_OPCION}${ID(1)}`);
-    expect(botones.botones[0].titulo.length).toBeLessThanOrEqual(20);
+    expect(botones.botones[0].titulo).toBe('Quiero la 1');
   });
 
   it('desde una foto da las gracias y pregunta si busca algo como eso', () => {
-    const c = { tipo: 'bota', color: 'negr', colorTexto: 'negro', talla: null };
+    const c = {
+      tipo: 'bota',
+      color: 'negr',
+      colorTexto: 'negro',
+      talla: null,
+      publico: null,
+    };
     const s = salidasDeOpciones(c, buscarOpciones(c, FILAS), 'foto', url);
     expect((s[0] as any).texto).toContain('¡Gracias por compartir la foto!');
     expect((s[0] as any).texto).toContain('¿Estás buscando algo como esto?');
@@ -538,9 +545,10 @@ describe('emisor de mensajes', () => {
       },
     ]);
     expect(textos[0]).toBe('1️⃣ Bota');
-    expect(textos[1]).toContain('Responde con el número de tu opción');
-    expect(textos[1]).toContain('1. Bota');
-    expect(textos[1]).toContain('2. Tenis');
+    expect(textos[1]).toContain(
+      'Responde con el número de la opción que te guste',
+    );
+    expect(textos[1]).toContain('(1 o 2)');
   });
 
   it('un fallo no impide mandar el resto', async () => {
@@ -837,5 +845,155 @@ describe('«zapato de dama para fiesta» (caso real) y nombres con varios modelo
     expect(r.filter((x) => x.tipo === 'foto')).toHaveLength(2);
     expect(r[r.length - 1].tipo).toBe('botones');
     expect(r[r.length - 1].botones).toHaveLength(2);
+  });
+});
+
+describe('público deducido por tallas, orden de envío y botones', () => {
+  it('deduce dama, caballero e infantil por las tallas', () => {
+    expect(esDelPublico([13, 15, 21.5], 'infantil')).toBe(true);
+    expect(esDelPublico([23, 24, 25, 26], 'infantil')).toBe(false);
+    expect(esDelPublico([23, 24, 25, 26], 'dama')).toBe(true);
+    expect(esDelPublico([12, 13, 14.5], 'dama')).toBe(false);
+    expect(esDelPublico([26, 27, 28, 29], 'dama')).toBe(false);
+    expect(esDelPublico([26, 27, 28, 29], 'caballero')).toBe(true);
+    expect(esDelPublico([22, 23, 24], 'caballero')).toBe(false);
+    expect(esDelPublico([], 'dama')).toBe(false);
+  });
+
+  it('lee el público del mensaje y no lo pierde al relajar la búsqueda', () => {
+    const c = extraerCriterios('zapato de dama para fiesta', COLORES);
+    expect(c.publico).toBe('dama');
+    expect(c.tipo).toBe('formal');
+    expect(extraerCriterios('zapatos para niña', COLORES).publico).toBe(
+      'infantil',
+    );
+    expect(extraerCriterios('botas de hombre', COLORES).publico).toBe(
+      'caballero',
+    );
+    expect(hayBusqueda(extraerCriterios('algo para dama', COLORES))).toBe(true);
+  });
+
+  const filasMixtas: FilaCatalogo[] = [
+    // de bebé y de niña
+    ...[12, 13, 14].map((t) => fila(41, 'Danna pao', 'Formal', 'Negro', t)),
+    ...[13, 17, 21.5].map((t) =>
+      fila(42, 'Zapatilla dobdies', 'Formal', 'Beige', t),
+    ),
+    // de dama
+    ...[23, 24, 25, 26].map((t) =>
+      fila(43, 'Naomi Lizeth', 'Formal', 'Negro', t),
+    ),
+    // de caballero
+    ...[26, 27, 28, 29].map((t) => fila(44, 'Oxford', 'Formal', 'Negro', t)),
+  ];
+
+  it('«zapato de dama para fiesta» no ofrece calzado de bebé, niña ni caballero', () => {
+    const c = extraerCriterios('zapato de dama para fiesta', COLORES);
+    const r = buscarOpciones(c, filasMixtas);
+    expect(r.opciones.map((o) => o.zapatoId)).toEqual([ID(43)]);
+    expect(r.total).toBe(1);
+  });
+
+  it('«zapatos para niña» solo ofrece lo infantil', () => {
+    const c = extraerCriterios('zapatos formales para niña', COLORES);
+    expect(
+      buscarOpciones(c, filasMixtas)
+        .opciones.map((o) => o.zapatoId)
+        .sort(),
+    ).toEqual([ID(41), ID(42)].sort());
+  });
+
+  it('el mensaje dice a quién va dirigido', () => {
+    const c = extraerCriterios('zapato de dama para fiesta', COLORES);
+    const s = salidasDeOpciones(
+      c,
+      buscarOpciones(c, filasMixtas),
+      'texto',
+      (r) => `https://x/${r}`,
+    );
+    expect((s[0] as any).texto).toContain('para dama');
+  });
+
+  it('los botones dicen «Quiero la N», igual que el número de cada foto', () => {
+    const c = extraerCriterios('bota negra', COLORES);
+    const s = salidasDeOpciones(
+      c,
+      buscarOpciones(c, FILAS),
+      'texto',
+      (r) => `https://x/${r}`,
+    );
+    const ultimo = s[s.length - 1];
+    if (ultimo.tipo !== 'botones') throw new Error('faltan los botones');
+    const titulos = ultimo.botones.map((b) => b.titulo);
+    expect(titulos).toEqual(titulos.map((_, i) => `Quiero la ${i + 1}`));
+    expect(titulos.every((t) => t.length <= 20)).toBe(true);
+  });
+
+  it('manda cada mensaje solo cuando el anterior ya salió, para que lleguen en orden', async () => {
+    process.env.TWILIO_AUTH_TOKEN = 't';
+    const eventos: string[] = [];
+    const chats: any = { registrarBot: jest.fn(async () => undefined) };
+    const s = new SalidasService(chats);
+    s.enviarTexto = async (m) => {
+      eventos.push(`envía ${m.mediaUrl ? 'foto' : 'texto'}`);
+      return 'SM' + 'a'.repeat(32);
+    };
+    s.enviarBotones = async () => {
+      eventos.push('envía botones');
+      return 'SM' + 'b'.repeat(32);
+    };
+    (s as any).plantillas = { botones: async () => 'HX' + '1'.repeat(32) };
+    s.esperar = async (_a, _t, sid) => {
+      eventos.push(`espera ${sid.slice(0, 3)}`);
+    };
+    await s.enviar(
+      {
+        accountSid: 'AC' + 'a'.repeat(32),
+        desde: 'whatsapp:+19787881580',
+        para: 'whatsapp:+524431234567',
+        conversacionId: null,
+      },
+      [
+        { tipo: 'texto', texto: 'Mira' },
+        { tipo: 'foto', texto: '1', mediaUrl: 'https://x/1.jpg' },
+        { tipo: 'foto', texto: '2', mediaUrl: 'https://x/2.jpg' },
+        {
+          tipo: 'botones',
+          texto: '¿Cuál?',
+          botones: [{ titulo: 'Quiero la 1', id: 'opc:a' }],
+        },
+      ],
+    );
+    expect(eventos).toEqual([
+      'envía texto',
+      'espera SMa',
+      'envía foto',
+      'espera SMa',
+      'envía foto',
+      'espera SMa',
+      'envía botones',
+      'espera SMb',
+    ]);
+  });
+
+  it('la espera termina cuando Twilio dice «sent» y no se atora si algo falla', async () => {
+    const sid = 'SM' + 'c'.repeat(32);
+    const respuestas = ['queued', 'sending', 'sent'];
+    const f = jest.spyOn(global, 'fetch').mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ status: respuestas.shift() }), {
+          status: 200,
+        }),
+    );
+    await esperarSalida('AC' + 'a'.repeat(32), 't', sid, 5000, 5);
+    expect(f).toHaveBeenCalledTimes(3);
+    f.mockImplementation(async () => {
+      throw new Error('sin red');
+    });
+    const t0 = Date.now();
+    await esperarSalida('AC' + 'a'.repeat(32), 't', sid, 60, 5);
+    expect(Date.now() - t0).toBeLessThan(500);
+    f.mockRestore();
+    await esperarSalida('AC' + 'a'.repeat(32), 't', 'no-es-un-sid'); // no consulta nada
   });
 });

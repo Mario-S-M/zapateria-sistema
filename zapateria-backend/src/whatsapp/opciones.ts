@@ -77,7 +77,15 @@ export function describir(c: Criterios, plural = false): string {
     ? ` ${concordarColor(c.colorTexto, n?.femenino ?? false, plural)}`
     : '';
   const talla = c.talla !== null ? ` en talla ${c.talla}` : '';
-  return `${nombre}${color}${talla}`;
+  const publico =
+    c.publico === 'dama'
+      ? ' para dama'
+      : c.publico === 'caballero'
+        ? ' para caballero'
+        : c.publico === 'infantil'
+          ? ' para niños'
+          : '';
+  return `${nombre}${color}${publico}${talla}`;
 }
 
 const sinTalla = (c: Criterios): Criterios => ({ ...c, talla: null });
@@ -129,9 +137,6 @@ function descripcionDeOpcion(i: number, o: Opcion, c: Criterios): string {
   return lineas.filter(Boolean).join('\n');
 }
 
-const recortar = (t: string, max: number) =>
-  t.length <= max ? t : `${t.slice(0, max - 1).trimEnd()}…`;
-
 /**
  * Arma el mensaje de introducción, una foto por opción y los botones para elegir.
  * `urlFoto` convierte la ruta guardada del calzado en una dirección pública.
@@ -165,7 +170,8 @@ export function salidasDeOpciones(
         ? `\nTengo ${mas} más; dime color o talla y te muestro otras.`
         : ''),
     botones: r.opciones.map((o, i) => ({
-      titulo: recortar(`${i + 1} · ${o.titulo}`, 20),
+      // El número coincide con el de cada foto; así el título nunca se corta.
+      titulo: `Quiero la ${i + 1}`,
       id: `${PREFIJO_OPCION}${o.zapatoId}`,
     })),
   });

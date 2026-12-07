@@ -99,6 +99,7 @@ export class WhatsappController {
 
     let respuesta: Respuesta = '';
     let terminado = false;
+    let enSegundoPlano = false;
     try {
       respuesta = boton
         ? await this.whatsapp.recibirBoton(
@@ -130,24 +131,29 @@ export class WhatsappController {
           if (conversacion)
             await this.chats.registrarBot(conversacion.id, respuesta);
         } else {
-          // Fotos y botones no caben en una respuesta TwiML: se mandan por la API, en orden.
-          await this.salidas.enviar(
-            {
-              accountSid: cuerpo.AccountSid,
-              desde: cuerpo.To,
-              para: desde,
-              conversacionId: conversacion?.id ?? null,
-            },
-            respuesta,
-          );
+          // Fotos y botones no caben en una respuesta TwiML: se mandan por la API, en orden,
+          // y a Twilio se le contesta de inmediato (tiene 15 s para recibir la respuesta).
+          const destino = {
+            accountSid: cuerpo.AccountSid,
+            desde: cuerpo.To,
+            para: desde,
+            conversacionId: conversacion?.id ?? null,
+          };
+          const salidas = respuesta;
+          const idChat = conversacion?.id;
+          void this.salidas.enviar(destino, salidas).finally(() => {
+            if (idChat) this.chats.botEscribiendo(idChat, false);
+          });
           respuesta = '';
+          enSegundoPlano = true;
         }
         terminado = true;
       }
       return twiml(typeof respuesta === 'string' ? respuesta : '');
     } finally {
       // Si otro mensaje seguido contestará por éste, el «escribiendo…» sigue hasta que conteste.
-      if (conversacion && terminado) {
+      // (Con fotos y botones se apaga cuando termina de mandarlos.)
+      if (conversacion && terminado && !enSegundoPlano) {
         this.chats.botEscribiendo(conversacion.id, false);
       }
     }

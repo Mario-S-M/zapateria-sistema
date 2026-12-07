@@ -3,6 +3,7 @@ import { ChatsService } from './chats.service';
 import {
   enviarContenido,
   enviarWhatsapp,
+  esperarSalida,
   ContenidoSaliente,
   MensajeSaliente,
 } from './enviar';
@@ -28,21 +29,29 @@ export class SalidasService {
   /** Se pueden cambiar en pruebas. */
   enviarTexto: (m: MensajeSaliente) => Promise<string> = enviarWhatsapp;
   enviarBotones: (m: ContenidoSaliente) => Promise<string> = enviarContenido;
+  /** Espera a que Twilio entregue un mensaje a WhatsApp, para que lleguen en orden. */
+  esperar: (accountSid: string, token: string, sid: string) => Promise<void> = (
+    a,
+    t,
+    s,
+  ) => esperarSalida(a, t, s);
 
   constructor(private readonly chats: ChatsService) {}
 
   async enviar(d: Destino, salidas: Salida[]): Promise<void> {
     const token = process.env.TWILIO_AUTH_TOKEN;
     if (!token) return;
-    // Uno tras otro: así llegan en orden (la introducción, las fotos y al final los botones).
+    // Uno tras otro y esperando a que cada uno salga hacia WhatsApp: así llegan en orden
+    // (la introducción, las fotos y al final los botones).
     for (const s of salidas) {
-      const constancia = await this.una(d, token, s);
-      if (d.conversacionId && constancia) {
+      const hecho = await this.una(d, token, s);
+      if (!hecho) continue;
+      if (d.conversacionId) {
         try {
           await this.chats.registrarBot(
             d.conversacionId,
-            constancia.texto,
-            constancia.mediaUrl,
+            hecho.texto,
+            hecho.mediaUrl,
           );
         } catch (e) {
           this.logger.warn(
@@ -50,6 +59,7 @@ export class SalidasService {
           );
         }
       }
+      await this.esperar(d.accountSid, token, hecho.sid).catch(() => undefined);
     }
   }
 
@@ -62,26 +72,32 @@ export class SalidasService {
     d: Destino,
     token: string,
     s: Salida,
-  ): Promise<{ texto: string; mediaUrl?: string } | null> {
+  ): Promise<{ texto: string; mediaUrl?: string; sid: string } | null> {
     try {
       if (s.tipo === 'texto') {
-        await this.enviarTexto({ ...this.base(d, token), texto: s.texto });
-        return { texto: s.texto };
+        const sid = await this.enviarTexto({
+          ...this.base(d, token),
+          texto: s.texto,
+        });
+        return { texto: s.texto, sid };
       }
       if (s.tipo === 'foto') {
         try {
-          await this.enviarTexto({
+          const sid = await this.enviarTexto({
             ...this.base(d, token),
             texto: s.texto,
             mediaUrl: s.mediaUrl,
           });
-          return { texto: s.texto, mediaUrl: s.mediaUrl };
+          return { texto: s.texto, mediaUrl: s.mediaUrl, sid };
         } catch (e) {
           this.logger.warn(
             `Foto no enviada, va solo el texto: ${(e as Error).message}`,
           );
-          await this.enviarTexto({ ...this.base(d, token), texto: s.texto });
-          return { texto: s.texto };
+          const sid = await this.enviarTexto({
+            ...this.base(d, token),
+            texto: s.texto,
+          });
+          return { texto: s.texto, sid };
         }
       }
       const resumen = `${s.texto}\n🔘 ${s.botones.map((b) => b.titulo).join('  🔘 ')}`;
@@ -91,22 +107,24 @@ export class SalidasService {
           d.accountSid,
           token,
         );
-        await this.enviarBotones({
+        const sid = await this.enviarBotones({
           ...this.base(d, token),
           contentSid,
           variables: variablesDeBotones(s.texto, s.botones),
         });
-        return { texto: resumen };
+        return { texto: resumen, sid };
       } catch (e) {
         this.logger.warn(
           `Botones no enviados, va una lista numerada: ${(e as Error).message}`,
         );
-        const lista = s.botones.map(
-          (b, i) => `${i + 1}. ${b.titulo.replace(/^\d+ · /, '')}`,
-        );
-        const texto = `${s.texto.replace('Toca una opción 👇', 'Responde con el número de tu opción 👇')}\n${lista.join('\n')}`;
-        await this.enviarTexto({ ...this.base(d, token), texto });
-        return { texto };
+        const numeros = s.botones.map((_, i) => i + 1);
+        const lista =
+          numeros.length > 1
+            ? `${numeros.slice(0, -1).join(', ')} o ${numeros[numeros.length - 1]}`
+            : `${numeros[0]}`;
+        const texto = `${s.texto.replace('Toca una opción 👇', 'Responde con el número de la opción que te guste 👇')}\n(${lista})`;
+        const sid = await this.enviarTexto({ ...this.base(d, token), texto });
+        return { texto, sid };
       }
     } catch (e) {
       this.logger.warn(
