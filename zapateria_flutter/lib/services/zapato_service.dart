@@ -84,6 +84,7 @@ class ZapatoCreateDto {
   final List<PrecioRangoDto> precioRangos;
   final String? marcaId;
   final String? codigoNormalizado;
+  final List<String>? caracteristicas;
 
   ZapatoCreateDto({
     required this.codigoBarras,
@@ -102,6 +103,7 @@ class ZapatoCreateDto {
     this.precioRangos = const [],
     this.marcaId,
     this.codigoNormalizado,
+    this.caracteristicas,
   });
 
   Map<String, dynamic> toJson() {
@@ -122,6 +124,7 @@ class ZapatoCreateDto {
       if (precioRangos.isNotEmpty) 'precioRangos': precioRangos.map((r) => r.toJson()).toList(),
       if (marcaId != null) 'marcaId': marcaId,
       if (codigoNormalizado != null) 'codigoNormalizado': codigoNormalizado,
+      if (caracteristicas != null) 'caracteristicas': caracteristicas,
     };
   }
 }
@@ -143,6 +146,7 @@ class ZapatoUpdateDto {
   final List<PrecioRangoDto>? precioRangos;
   final String? marcaId;
   final String? codigoNormalizado;
+  final List<String>? caracteristicas;
 
   ZapatoUpdateDto({
     this.codigoBarras,
@@ -161,6 +165,7 @@ class ZapatoUpdateDto {
     this.precioRangos,
     this.marcaId,
     this.codigoNormalizado,
+    this.caracteristicas,
   });
 
   Map<String, dynamic> toJson() {
@@ -181,6 +186,7 @@ class ZapatoUpdateDto {
       if (precioRangos != null) 'precioRangos': precioRangos!.map((r) => r.toJson()).toList(),
       if (marcaId != null) 'marcaId': marcaId,
       if (codigoNormalizado != null) 'codigoNormalizado': codigoNormalizado,
+      if (caracteristicas != null) 'caracteristicas': caracteristicas,
     };
   }
 }

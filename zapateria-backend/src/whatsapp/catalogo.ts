@@ -31,8 +31,11 @@ export interface Criterios {
   publico: Publico | null;
   /** Para qué lo quiere: clave de CARACTERISTICAS («trabajo», «fiesta»…). */
   caracteristica?: string | null;
+  /** Para niña o para niño; solo aplica al calzado infantil. */
+  genero?: Genero | null;
 }
 
+export type Genero = 'nina' | 'nino';
 export type Publico = 'dama' | 'caballero' | 'infantil';
 
 /**
@@ -53,6 +56,19 @@ export function esDelPublico(tallas: number[], publico: Publico): boolean {
       return max >= 27.5;
   }
 }
+
+/** «Niños» a secas puede ser de ambos, por eso no cuenta: se le pregunta al cliente. */
+const GENERO_PALABRAS: Record<string, Genero> = {
+  nina: 'nina',
+  ninas: 'nina',
+  nena: 'nina',
+  nenas: 'nina',
+  ninita: 'nina',
+  princesa: 'nina',
+  nino: 'nino',
+  nene: 'nino',
+  ninito: 'nino',
+};
 
 const PUBLICO_PALABRAS: Record<string, Publico> = {
   dama: 'dama',
@@ -250,6 +266,7 @@ export function extraerCriterios(
     talla: numero ?? null,
     publico,
     caracteristica: caracteristicaDe(palabras),
+    genero: palabras.map((p) => GENERO_PALABRAS[p]).find((x) => !!x) ?? null,
   };
 }
 
@@ -310,12 +327,24 @@ export function buscarOpciones(
         esDelPublico(tallasPorZapato.get(f.zapatoId) ?? [], c.publico!),
       )
     : conStock;
-  let delTipo = c.tipo
-    ? delPublico.filter((f) => esDelTipo(f, c.tipo!))
+  // Niña o niño: se usa lo que la IA marcó; el calzado sin marca de género no se descarta.
+  const GENEROS = ['dama', 'caballero', 'nina', 'nino', 'unisex'];
+  const delGenero = c.genero
+    ? delPublico.filter((f) => {
+        const t = f.caracteristicas ?? [];
+        return (
+          t.includes(c.genero!) ||
+          t.includes('unisex') ||
+          !t.some((x) => GENEROS.includes(x))
+        );
+      })
     : delPublico;
+  let delTipo = c.tipo
+    ? delGenero.filter((f) => esDelTipo(f, c.tipo!))
+    : delGenero;
   // La característica (trabajo, formal, baño…) afina lo que ya hay; si ninguno la tiene marcada, no estorba.
   if (c.caracteristica) {
-    const conCaracteristica = (c.tipo ? delTipo : delPublico).filter((f) =>
+    const conCaracteristica = (c.tipo ? delTipo : delGenero).filter((f) =>
       f.caracteristicas?.includes(c.caracteristica!),
     );
     if (conCaracteristica.length) delTipo = conCaracteristica;

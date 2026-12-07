@@ -257,9 +257,21 @@ export class WhatsappService {
       });
       return texto;
     };
-    if (!omitir && criterios.talla === null && !preguntoTalla) {
+    // Niña o niño y el número son obligatorios («cualquiera» no sirve): sin ellos se mezclarían modelos.
+    if (criterios.publico === 'infantil' && !criterios.genero) {
       return pregunta(
-        '¡Claro! 😊 ¿En qué número lo necesitas? Así te muestro solo lo que sí tengo en tu talla 👟',
+        omitir
+          ? 'Necesito saber para quién es para mostrarte lo correcto 😊 ¿Es para niña o para niño?'
+          : '¡Claro! 😊 ¿Es para niña o para niño?',
+        preguntoTalla,
+        preguntoColor,
+      );
+    }
+    if (criterios.talla === null) {
+      return pregunta(
+        omitir || preguntoTalla
+          ? 'Necesito el número para mostrarte solo lo que sí tengo en tu talla 😊 ¿Qué número buscas?'
+          : '¡Claro! 😊 ¿En qué número lo necesitas? Así te muestro solo lo que sí tengo en tu talla 👟',
         true,
         preguntoColor,
       );
@@ -416,6 +428,7 @@ export class WhatsappService {
             colorTexto: nuevo.colorTexto ?? prev.colorTexto,
             talla: nuevo.talla ?? prev.talla,
             publico: nuevo.publico ?? prev.publico,
+            genero: nuevo.genero ?? prev.genero,
           };
           return con(
             await this.avanzarBusqueda(

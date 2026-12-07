@@ -832,6 +832,10 @@ describe('«zapato de dama para fiesta» (caso real) y nombres con varios modelo
     const s = armar2();
     const q = await s.recibir('busco tacones para una boda', 'whatsapp:+522');
     expect(q as string).toMatch(/¿En qué número/);
+    // «Cualquiera» no sirve como número: se vuelve a pedir.
+    const otra = await s.recibir('cualquiera', 'whatsapp:+522');
+    expect(otra as string).toMatch(/Necesito el número/);
+    await s.recibir('24', 'whatsapp:+522');
     const r = (await s.recibir('cualquiera', 'whatsapp:+522')) as any[];
     expect(r.filter((x) => x.tipo === 'foto').length).toBeGreaterThan(0);
   });
@@ -852,6 +856,16 @@ describe('«zapato de dama para fiesta» (caso real) y nombres con varios modelo
     expect(r.filter((x) => x.tipo === 'foto')).toHaveLength(2);
     expect(r[r.length - 1].tipo).toBe('botones');
     expect(r[r.length - 1].botones).toHaveLength(2);
+  });
+
+  it('para niños pregunta niña o niño antes del número y no acepta «cualquiera»', async () => {
+    const s = armar2();
+    const q1 = await s.recibir('quiero zapatos para niños', 'whatsapp:+529');
+    expect(q1 as string).toMatch(/niña o para niño/);
+    const q2 = await s.recibir('cualquiera', 'whatsapp:+529');
+    expect(q2 as string).toMatch(/Necesito saber para quién/);
+    const q3 = await s.recibir('niña', 'whatsapp:+529');
+    expect(q3 as string).toMatch(/número/);
   });
 });
 

@@ -21,6 +21,7 @@ import 'package:zapateria_flutter/components/agregar_carrito_sheet.dart';
 import 'package:zapateria_flutter/providers/navegacion_provider.dart';
 import 'package:zapateria_flutter/components/color_circle.dart';
 import 'package:zapateria_flutter/components/neo_style.dart';
+import 'package:zapateria_flutter/components/caracteristicas_editor.dart';
 import 'package:zapateria_flutter/services/categoria_service.dart';
 import 'package:zapateria_flutter/services/inversionista_service.dart';
 
@@ -879,6 +880,35 @@ class _ColoresZapato extends StatelessWidget {
   }
 }
 
+/// Para quién es y para qué sirve, en etiquetas pequeñas (se editan en el formulario del zapato).
+class _UsoZapato extends StatelessWidget {
+  final List<String> caracteristicas;
+  final int max;
+
+  const _UsoZapato({required this.caracteristicas, this.max = 3});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final claves = caracteristicasDeUso(caracteristicas).take(max).toList();
+    return Wrap(
+      spacing: 4,
+      runSpacing: 4,
+      children: [
+        for (final c in claves)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              border: Border.all(color: theme.colorScheme.outline),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(nombreCaracteristica(c), style: theme.textTheme.labelSmall),
+          ),
+      ],
+    );
+  }
+}
+
 /// Acción principal (Agregar) a todo lo ancho, con Inventario al lado.
 class _AccionesZapato extends StatelessWidget {
   final double alto;
@@ -967,6 +997,10 @@ class _ZapatoCard extends StatelessWidget {
               const SizedBox(height: 12),
               _ColoresZapato(colores: zapato.colores, size: 22, max: 8),
             ],
+            if (caracteristicasDeUso(zapato.caracteristicas).isNotEmpty) ...[
+              const SizedBox(height: 8),
+              _UsoZapato(caracteristicas: zapato.caracteristicas),
+            ],
             const SizedBox(height: 12),
             _AccionesZapato(alto: 48, onAddToCart: onAddToCart, onInventario: onInventario),
           ],
@@ -1024,6 +1058,10 @@ class _ZapatoGridCard extends StatelessWidget {
                   if (zapato.colores.isNotEmpty) ...[
                     const SizedBox(height: 10),
                     _ColoresZapato(colores: zapato.colores, size: 18, max: 6),
+                  ],
+                  if (caracteristicasDeUso(zapato.caracteristicas).isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    _UsoZapato(caracteristicas: zapato.caracteristicas, max: 2),
                   ],
                   const Spacer(),
                   Padding(

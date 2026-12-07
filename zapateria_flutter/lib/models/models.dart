@@ -270,6 +270,8 @@ class ZapatoModel {
   final String? codigoNormalizado;
   final List<ZapatoColorModel> colores;
   final List<PrecioRangoModel> precioRangos;
+  /// Para quién es y para qué sirve (formal, trabajo, baño…); la IA las propone y se editan a mano.
+  final List<String> caracteristicas;
   final String createdAt;
   final String updatedAt;
 
@@ -294,6 +296,7 @@ class ZapatoModel {
     this.codigoNormalizado,
     required this.colores,
     this.precioRangos = const [],
+    this.caracteristicas = const [],
     required this.createdAt,
     required this.updatedAt,
   });
@@ -397,6 +400,7 @@ class ZapatoModel {
       createdAt: json['createdAt'] as String,
       updatedAt: json['updatedAt'] as String,
     );
+      caracteristicas: (json['caracteristicas'] as List? ?? const []).whereType<String>().toList(),
   }
 
   Map<String, dynamic> toJson() {

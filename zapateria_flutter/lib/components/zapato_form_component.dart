@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:zapateria_flutter/components/neo_style.dart';
 import 'package:uuid/uuid.dart';
 import 'package:zapateria_flutter/models/models.dart';
+import 'package:zapateria_flutter/components/caracteristicas_editor.dart';
 import 'package:zapateria_flutter/services/zapato_service.dart';
 import 'package:zapateria_flutter/services/color_service.dart';
 import 'package:zapateria_flutter/services/categoria_service.dart';
@@ -62,6 +63,7 @@ class _ZapatoFormComponentState extends State<ZapatoFormComponent> {
   List<String> _fotos = [];
   bool _loading = false;
   Horma _horma = Horma.normal;
+  List<String> _caracteristicas = [];
   SistemaTalla _sistemaTalla = SistemaTalla.mx;
   List<_PrecioRangoEntry> _precioRangos = [];
 
@@ -88,6 +90,7 @@ class _ZapatoFormComponentState extends State<ZapatoFormComponent> {
       _fotos = [widget.zapato!.foto!];
     }
     _horma = widget.zapato?.horma ?? Horma.normal;
+    _caracteristicas = List<String>.from(widget.zapato?.caracteristicas ?? const []);
     // numeroParaCampo conserva las medias tallas (14.5); antes .toInt() las truncaba a 14.
     _precioRangos = (widget.zapato?.precioRangos ?? []).map((r) => _PrecioRangoEntry(
       inicio: numeroParaCampo(r.medidaInicio),
@@ -202,6 +205,7 @@ class _ZapatoFormComponentState extends State<ZapatoFormComponent> {
             precioRangos: rangos,
             marcaId: _selectedMarcaId,
             codigoNormalizado: _selectedMarcaId != null ? _codigoNormalizadoActual : null,
+            caracteristicas: _caracteristicas,
           ),
         );
       } else {
@@ -222,6 +226,8 @@ class _ZapatoFormComponentState extends State<ZapatoFormComponent> {
           precioRangos: rangos,
           marcaId: _selectedMarcaId,
           codigoNormalizado: _selectedMarcaId != null ? _codigoNormalizadoActual : null,
+          // Al dar de alta, si no se marcó nada, la IA las propone sola.
+          caracteristicas: _caracteristicas.isEmpty ? null : _caracteristicas,
         );
         await zapatoService.create(dto);
       }
@@ -320,6 +326,11 @@ class _ZapatoFormComponentState extends State<ZapatoFormComponent> {
       ],
     );
   }
+
+  Widget _buildCaracteristicasSection() => CaracteristicasEditor(
+        seleccion: _caracteristicas,
+        onChanged: (v) => setState(() => _caracteristicas = v),
+      );
 
   Widget _buildMarcaPatronSection(ThemeData theme) {
     final marcasConPatron = _marcas.where((m) => m.tienePatron).toList();
@@ -460,6 +471,8 @@ class _ZapatoFormComponentState extends State<ZapatoFormComponent> {
           _buildPrecioRangosSection(theme),
           const SizedBox(height: 24),
           _buildColorsSection(theme, crossAxisCount: 6),
+          const SizedBox(height: 24),
+          _buildCaracteristicasSection(),
           const SizedBox(height: 24),
           _buildSummaryCard(theme),
           const SizedBox(height: 24),
@@ -704,6 +717,8 @@ class _ZapatoFormComponentState extends State<ZapatoFormComponent> {
           _buildPrecioRangosSection(theme),
           const SizedBox(height: 16),
           _buildColorsSection(theme, crossAxisCount: 3),
+          const SizedBox(height: 24),
+          _buildCaracteristicasSection(),
           const SizedBox(height: 24),
           _buildSummaryCard(theme),
           const SizedBox(height: 24),

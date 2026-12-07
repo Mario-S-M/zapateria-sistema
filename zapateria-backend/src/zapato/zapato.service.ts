@@ -1,3 +1,4 @@
+import { soloCaracteristicasValidas } from '../caracteristicas/caracteristicas';
 import { CaracteristicasService } from '../caracteristicas/caracteristicas.service';
 import {
   Injectable,
@@ -142,6 +143,11 @@ export class ZapatoService {
       categoriaId,
       inversionistaId,
     });
+    if (zapatoData.caracteristicas !== undefined) {
+      zapato.caracteristicas = soloCaracteristicasValidas(
+        zapatoData.caracteristicas,
+      );
+    }
     const savedZapato = await this.saveZapato(zapato);
 
     if (colorIds && colorIds.length > 0) {
@@ -166,7 +172,9 @@ export class ZapatoService {
       throw new BadRequestException('Error al crear el zapato');
     }
     // Si hay créditos de OpenRouter, la IA le pone sus características; sin ellos queda para después.
-    void this.caracteristicas.alDarDeAlta(savedZapato.id);
+    if (!createdZapato.caracteristicas?.length) {
+      void this.caracteristicas.alDarDeAlta(savedZapato.id);
+    }
     return createdZapato;
   }
 
@@ -179,11 +187,15 @@ export class ZapatoService {
       categoriaId,
       inversionistaId,
       precioRangos,
+      caracteristicas,
       ...zapatoData
     } = updateZapatoDto;
 
     const updateData = {
       ...zapatoData,
+      ...(caracteristicas !== undefined && {
+        caracteristicas: soloCaracteristicasValidas(caracteristicas),
+      }),
       ...(categoriaId !== undefined && { categoriaId }),
       ...(inversionistaId !== undefined && { inversionistaId }),
     };

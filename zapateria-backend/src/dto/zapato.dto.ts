@@ -1,6 +1,7 @@
 import {
   IsString,
   IsNumber,
+  ArrayMaxSize,
   IsArray,
   IsOptional,
   IsEnum,
@@ -50,6 +51,12 @@ export class CreateZapatoDto {
   @IsArray()
   @IsString({ each: true })
   fotos?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(60)
+  @IsString({ each: true })
+  caracteristicas?: string[];
 
   @IsNumber()
   @Min(0, { message: 'El precio de compra debe ser mayor o igual a 0' })
@@ -123,6 +130,12 @@ export class UpdateZapatoDto {
   @IsArray()
   @IsString({ each: true })
   fotos?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(60)
+  @IsString({ each: true })
+  caracteristicas?: string[];
 
   @IsOptional()
   @IsNumber()
