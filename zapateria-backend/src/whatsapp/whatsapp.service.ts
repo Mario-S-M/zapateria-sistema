@@ -396,10 +396,11 @@ export class WhatsappService {
         );
       }
 
+      // Con una pregunta pendiente, una respuesta corta («18») no es un nombre de modelo.
       // Búsqueda a medias: el cliente contesta la numeración o el color que se le preguntó.
       if (
         contexto?.buscando &&
-        !encontrados.length &&
+        (!encontrados.length || texto.split(/\s+/).length <= 3) &&
         tipoDeMensaje(texto) !== 'saludo'
       ) {
         const nuevo = extraerCriterios(texto, await this.catalogo.colores());
