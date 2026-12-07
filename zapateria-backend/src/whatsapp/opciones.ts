@@ -83,7 +83,11 @@ export function describir(c: Criterios, plural = false): string {
       : c.publico === 'caballero'
         ? ' para caballero'
         : c.publico === 'infantil'
-          ? ' para niños'
+          ? c.genero === 'nina'
+            ? ' para niña'
+            : c.genero === 'nino'
+              ? ' para niño'
+              : ' para niños'
           : '';
   return `${nombre}${color}${publico}${talla}`;
 }
@@ -95,11 +99,26 @@ const sinColor = (c: Criterios): Criterios => ({
   colorTexto: null,
 });
 
+function introAlternativa(
+  c: Criterios,
+  tipo: 'otro_color' | 'cerca' | 'otras_tallas',
+): string {
+  switch (tipo) {
+    case 'otro_color':
+      return `Mira, hay más opciones 😊 En talla ${c.talla} también tengo estos en otros colores 👇`;
+    case 'cerca':
+      return `Mira, hay más opciones 😊 En tallas cercanas a la ${c.talla} tengo estos 👇`;
+    default:
+      return `Mira, hay más opciones de ${describir(sinTalla(c), true)} en otras tallas 👇`;
+  }
+}
+
 function introduccion(
   c: Criterios,
   r: Resultado,
   origen: 'texto' | 'foto' | 'modelos',
 ): string {
+  if (r.alternativa) return introAlternativa(c, r.alternativa);
   if (origen === 'modelos' && r.nivel === 0) {
     return '¡Tenemos varios modelos con ese nombre! 😊 Mira cuáles 👇';
   }
@@ -113,11 +132,11 @@ function introduccion(
         ? `¡Gracias por compartir la foto! 📸 Veo ${describir(sinTalla(c))}. ¿Estás buscando algo como esto? Mira lo que tengo:`
         : `¡Claro! Para ${describir(c)} tengo estas opciones 👇`;
     case 1:
-      return `No tengo ${describir(c)} por ahora 😕 Pero estos sí los tengo en talla ${c.talla}:`;
+      return `Mira, en ${describir(sinColor(c))} tengo estas otras opciones de color 👇`;
     case 2:
-      return `En talla ${c.talla} no tengo ${describir(sinTalla(c))}, pero estos sí tengo en otras tallas 👇`;
+      return `Mira, hay más opciones de ${describir(sinTalla(c))} en otras tallas 👇`;
     case 3:
-      return `No tengo ${describir(c)} por ahora 😕 Pero mira lo que tengo en ${describir(sinColor(sinTalla(c)), true)} 👇`;
+      return `Mira, esto es lo que tengo en ${describir(sinColor(sinTalla(c)), true)} 👇`;
     default:
       return foto
         ? '¡Gracias por compartir la foto! 📸 No encontré algo parecido en este momento. ¿Me cuentas qué tipo de calzado, color y talla buscas? Con gusto te ayudo 😊'
@@ -168,10 +187,8 @@ export function salidasDeOpciones(
   salidas.push({
     tipo: 'botones',
     texto:
-      '¿Cuál te gusta? Toca una opción 👇' +
-      (mas > 0
-        ? `\nTengo ${mas} más. Si ninguna te convence, escribe «más» y te muestro otras.`
-        : ''),
+      '¿Cuál te gusta? Toca una opción 👇\n¿O buscabas algo diferente? Cuéntame y lo afino 😊' +
+      (mas > 0 ? `\nTambién tengo ${mas} más: escribe «más».` : ''),
     botones: r.opciones.map((o, i) => ({
       // El número coincide con el de cada foto; así el título nunca se corta.
       titulo: `Quiero la ${i + 1}`,

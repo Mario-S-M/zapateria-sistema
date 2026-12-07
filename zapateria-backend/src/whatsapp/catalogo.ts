@@ -114,6 +114,8 @@ export interface Resultado {
   total: number;
   /** Desde qué posición de las coincidencias se muestran (0 = las primeras). */
   desde?: number;
+  /** Si son opciones distintas a lo pedido (otro color, tallas cercanas…): cuál. */
+  alternativa?: 'otro_color' | 'cerca' | 'otras_tallas';
 }
 
 interface Tipo {
@@ -408,6 +410,56 @@ export function buscarOpciones(
       ),
     );
     return { nivel: n.nivel, opciones, total: ordenados.length, desde };
+  }
+  return { nivel: -1, opciones: [], total: 0 };
+}
+
+/**
+ * Cuando ya se mostró todo lo que coincide, en lugar de dejar al cliente sin nada se buscan
+ * alternativas parecidas, sin repetir lo ya visto: otros colores, tallas cercanas, otras tallas.
+ */
+export function buscarAlternativas(
+  c: Criterios,
+  filas: FilaCatalogo[],
+  vistas: string[],
+  max = 3,
+): Resultado {
+  const sinVistas = filas.filter((f) => !vistas.includes(f.zapatoId));
+  const intentos: {
+    alternativa: 'otro_color' | 'cerca' | 'otras_tallas';
+    criterios: Criterios;
+    filas: FilaCatalogo[];
+  }[] = [];
+  if (c.color) {
+    intentos.push({
+      alternativa: 'otro_color',
+      criterios: { ...c, color: null, colorTexto: null },
+      filas: sinVistas,
+    });
+  }
+  if (c.talla !== null) {
+    const cercanas = new Set(
+      sinVistas
+        .filter((f) => f.cantidad > 0 && Math.abs(f.talla - c.talla!) <= 1)
+        .map((f) => f.zapatoId),
+    );
+    intentos.push({
+      alternativa: 'cerca',
+      criterios: { ...c, talla: null, color: null, colorTexto: null },
+      filas: sinVistas.filter((f) => cercanas.has(f.zapatoId)),
+    });
+    intentos.push({
+      alternativa: 'otras_tallas',
+      criterios: { ...c, talla: null, color: null, colorTexto: null },
+      filas: sinVistas,
+    });
+  }
+  for (const i of intentos) {
+    const r = buscarOpciones(i.criterios, i.filas, max);
+    // Solo coincidencias exactas del criterio ya relajado (sin que la búsqueda relaje más).
+    if (r.nivel === 0 && r.opciones.length) {
+      return { ...r, alternativa: i.alternativa };
+    }
   }
   return { nivel: -1, opciones: [], total: 0 };
 }

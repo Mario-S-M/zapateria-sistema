@@ -221,15 +221,18 @@ describe('mensajes con fotos y botones', () => {
   it('cuando no hay exacto, lo explica y ofrece alternativas', () => {
     const c = extraerCriterios('bota rosa en 28', COLORES);
     const s = salidasDeOpciones(c, buscarOpciones(c, FILAS), 'texto', url);
-    expect((s[0] as any).texto).toContain('No tengo bota rosa en talla 28');
-    expect((s[0] as any).texto).toContain('sí los tengo en talla 28');
+    expect((s[0] as any).texto).toContain('Mira');
+    expect((s[0] as any).texto).toContain('otras opciones de color');
+    expect((s[0] as any).texto).not.toMatch(/No tengo/i);
   });
 
   it('si pide un color que no hay, lo dice y ofrece lo que sí hay del mismo tipo', () => {
     const c = extraerCriterios('unos tenis negros', COLORES);
     const s = salidasDeOpciones(c, buscarOpciones(c, FILAS), 'texto', url);
-    expect((s[0] as any).texto).toContain('No tengo tenis negros por ahora');
-    expect((s[0] as any).texto).toContain('mira lo que tengo en tenis');
+    expect((s[0] as any).texto).toContain(
+      'Mira, esto es lo que tengo en tenis',
+    );
+    expect((s[0] as any).texto).not.toMatch(/No tengo/i);
   });
 
   it('sin nada parecido no manda fotos ni botones', () => {
@@ -856,6 +859,19 @@ describe('«zapato de dama para fiesta» (caso real) y nombres con varios modelo
     expect(r.filter((x) => x.tipo === 'foto')).toHaveLength(2);
     expect(r[r.length - 1].tipo).toBe('botones');
     expect(r[r.length - 1].botones).toHaveLength(2);
+  });
+
+  it('después de ver opciones, «en negro» afina sin volver a preguntar número ni color', async () => {
+    const s = armar2();
+    await s.recibir('busco tacones para una boda', 'whatsapp:+5210');
+    await s.recibir('24', 'whatsapp:+5210');
+    const primeras = await s.recibir('cualquiera', 'whatsapp:+5210');
+    expect(Array.isArray(primeras)).toBe(true);
+    const afinadas = await s.recibir('mejor en negro', 'whatsapp:+5210');
+    expect(Array.isArray(afinadas)).toBe(true);
+    const texto = (afinadas as any[]).map((x) => x.texto ?? '').join('\n');
+    expect(texto).not.toMatch(/¿En qué número|¿Algún color/);
+    expect(texto).toContain('¿O buscabas algo diferente?');
   });
 
   it('para niños pregunta niña o niño antes del número y no acepta «cualquiera»', async () => {

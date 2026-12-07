@@ -7,6 +7,7 @@ import { Zapato } from '../entities/zapato.entity';
 import { armarFicha } from '../publicacion/ficha';
 import { AgrupadorMensajes } from './agrupar';
 import {
+  buscarAlternativas,
   buscarOpciones,
   colorDe,
   Criterios,
@@ -234,17 +235,26 @@ export class WhatsappService {
     desde = 0,
   ): Promise<Salida[]> {
     const filas = await this.catalogo.filas();
-    const resultado = ids
+    const previo = this.contextos.get(clave);
+    const vistasAntes = desde > 0 ? (previo?.vistas ?? []) : [];
+    let resultado = ids
       ? opcionesDeZapatos(ids, filas)
       : buscarOpciones(criterios, filas, 3, desde);
     if (desde > 0 && !resultado.opciones.length) {
-      return [
-        {
-          tipo: 'texto',
-          texto:
-            'Ya te mostré todo lo que tengo con esas características 😊 Si quieres, dime otro color o número y busco de nuevo.',
-        },
-      ];
+      // Ya se vio todo lo que coincide: se ofrecen alternativas parecidas, nunca un «ya no hay».
+      resultado = buscarAlternativas(criterios, filas, [
+        ...vistasAntes,
+        ...(previo?.ofrecidas ?? []),
+      ]);
+      if (!resultado.opciones.length) {
+        return [
+          {
+            tipo: 'texto',
+            texto:
+              'Esas son todas las que coinciden con lo que me pides 😊 Cuéntame, ¿buscabas algo diferente? Dime el color, el estilo o para qué lo quieres y busco otras.',
+          },
+        ];
+      }
     }
     this.contextos.set(clave, {
       zapatoId: '',
@@ -254,6 +264,11 @@ export class WhatsappService {
       criterios,
       ofrecidas: resultado.opciones.map((o) => o.zapatoId),
       desde,
+      vistas: [
+        ...vistasAntes,
+        ...(desde > 0 ? (previo?.ofrecidas ?? []) : []),
+        ...resultado.opciones.map((o) => o.zapatoId),
+      ],
     });
     return salidasDeOpciones(criterios, resultado, origen, (r) =>
       this.catalogo.urlFoto(r),
@@ -481,6 +496,34 @@ export class WhatsappService {
               contexto.buscando.preguntoColor,
               omitir,
             ),
+          );
+        }
+      }
+
+      // Ya se le mostraron opciones y dice algo más («en negro», «para trabajo», «del 20»):
+      // se afina la búsqueda con todo lo que ya contó en la conversación.
+      if (
+        contexto?.criterios &&
+        contexto.ofrecidas?.length &&
+        !contexto.zapatoId &&
+        !encontrados.length &&
+        tipoDeMensaje(texto) !== 'saludo'
+      ) {
+        const nuevo = extraerCriterios(texto, await this.catalogo.colores());
+        if (hayBusqueda(nuevo) || nuevo.talla !== null) {
+          const prev = contexto.criterios;
+          const unidos: Criterios = {
+            tipo: nuevo.tipo ?? prev.tipo,
+            color: nuevo.color ?? prev.color,
+            colorTexto: nuevo.colorTexto ?? prev.colorTexto,
+            talla: nuevo.talla ?? prev.talla,
+            publico: nuevo.publico ?? prev.publico,
+            genero: nuevo.genero ?? prev.genero,
+            caracteristica: nuevo.caracteristica ?? prev.caracteristica,
+          };
+          // Número y color ya se preguntaron: no se vuelve a preguntar lo mismo.
+          return con(
+            await this.avanzarBusqueda(clave, unidos, true, true, false),
           );
         }
       }

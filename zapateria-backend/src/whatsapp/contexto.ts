@@ -13,6 +13,8 @@ export interface Contexto {
   ofrecidas?: string[];
   /** Desde qué posición de las coincidencias van las `ofrecidas` (para «más»). */
   desde?: number;
+  /** Todo lo que ya se le mostró en esta búsqueda, para no repetir al ofrecer alternativas. */
+  vistas?: string[];
   /** Búsqueda abierta a medias: el bot pide numeración y color antes de mostrar opciones. */
   buscando?: {
     criterios: Criterios;

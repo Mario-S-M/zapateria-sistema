@@ -1,4 +1,4 @@
-import { buscarOpciones, FilaCatalogo } from './catalogo';
+import { buscarAlternativas, buscarOpciones, FilaCatalogo } from './catalogo';
 import { salidasDeOpciones } from './opciones';
 import { pideMas } from './whatsapp.service';
 
@@ -56,9 +56,8 @@ describe('«más» opciones', () => {
       (r) => r,
     );
     const b1 = s1[s1.length - 1] as { texto: string };
-    expect(b1.texto).toContain(
-      'Tengo 2 más. Si ninguna te convence, escribe «más»',
-    );
+    expect(b1.texto).toContain('¿O buscabas algo diferente?');
+    expect(b1.texto).toContain('También tengo 2 más: escribe «más»');
     expect(b1.texto).not.toMatch(/dime color o talla/);
     const s2 = salidasDeOpciones(
       criterios,
@@ -68,5 +67,61 @@ describe('«más» opciones', () => {
     );
     expect((s2[0] as { texto: string }).texto).toContain('otras opciones');
     expect((s2[s2.length - 1] as { texto: string }).texto).not.toMatch(/más/);
+  });
+});
+
+describe('alternativas en lugar de «ya no hay»', () => {
+  const con = (
+    id: string,
+    talla: number,
+    color: string,
+    cant = 5,
+  ): FilaCatalogo => ({
+    ...fila(id, cant),
+    talla,
+    color,
+  });
+  const c = { ...criterios, color: 'negr', colorTexto: 'negra', talla: 19 };
+
+  it('si no hay en ese color, ofrece el mismo número en otros colores', () => {
+    const filas = [
+      con('a', 19, 'Negro'),
+      con('b', 19, 'Rojo'),
+      con('c', 19, 'Azul'),
+    ];
+    const r = buscarAlternativas(c, filas, ['a']);
+    expect(r.alternativa).toBe('otro_color');
+    expect(r.opciones.map((o) => o.zapatoId).sort()).toEqual(['b', 'c']);
+  });
+
+  it('si tampoco, ofrece tallas cercanas; y sin repetir lo ya visto', () => {
+    const filas = [
+      con('a', 19, 'Negro'),
+      con('b', 20, 'Rojo'),
+      con('c', 25, 'Rojo'),
+    ];
+    const r = buscarAlternativas(c, filas, ['a']);
+    expect(r.alternativa).toBe('cerca');
+    expect(r.opciones.map((o) => o.zapatoId)).toEqual(['b']);
+  });
+
+  it('al final ofrece otras tallas y nunca repite', () => {
+    const filas = [con('a', 19, 'Negro'), con('c', 25, 'Rojo')];
+    const r = buscarAlternativas(c, filas, ['a']);
+    expect(r.alternativa).toBe('otras_tallas');
+    expect(r.opciones.map((o) => o.zapatoId)).toEqual(['c']);
+    expect(buscarAlternativas(c, filas, ['a', 'c']).opciones).toHaveLength(0);
+  });
+
+  it('el texto de la alternativa es positivo y pregunta', () => {
+    const filas = [con('a', 19, 'Negro'), con('b', 19, 'Rojo')];
+    const r = buscarAlternativas(c, filas, ['a']);
+    const s = salidasDeOpciones(c, r, 'texto', (x) => x);
+    expect((s[0] as { texto: string }).texto).toMatch(
+      /^Mira, hay más opciones/,
+    );
+    expect((s[s.length - 1] as { texto: string }).texto).toContain(
+      '¿O buscabas algo diferente?',
+    );
   });
 });
