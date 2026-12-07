@@ -467,6 +467,17 @@ export class WhatsappService {
         select: { id: true, nombre: true, modelo: true, precioPublico: true },
       });
       let encontrados = buscarModelos(texto, productos);
+      // «18» o «15 al 17» a secas es la respuesta a «¿cuál es tu número?» del modelo que ya se
+      // venía viendo, no el nombre de otro modelo que lleve ese número («dobdies 18-21»).
+      const soloNumero =
+        /^(?:del |en |talla |numero |el )?\d{1,2}(?:[.,]5| y medio)?$|^\d{1,2}(?:[.,]5)? (?:al?|-) \d{1,2}(?:[.,]5)?$/.test(
+          sinAcentos(texto).trim(),
+        );
+      const enCurso = this.contextos.get(clave);
+      if (soloNumero && enCurso?.zapatoId && encontrados.length) {
+        const previo = productos.find((p) => p.id === enCurso.zapatoId);
+        if (previo) encontrados = [previo];
+      }
       // Solo pregunta dónde están: se da la dirección y no se retoma la pregunta anterior.
       if (direccion && !encontrados.length) return direccion;
       const contexto = this.contextos.get(clave);

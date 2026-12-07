@@ -124,8 +124,19 @@ describe('pedido completo en el chat', () => {
         precioRangos: [],
       },
     ];
+    // Otro modelo que lleva el número en el nombre: «18» no debe confundirse con él.
+    const conOtro = [
+      ...zapatos,
+      {
+        id: '22222222-2222-2222-2222-222222222222',
+        nombre: 'zapatilla dobdies',
+        modelo: '18-21 330',
+        precioPublico: 265,
+        precioRangos: [],
+      },
+    ];
     const repoZapatos: any = {
-      find: async () => zapatos,
+      find: async () => conOtro,
       findOne: async ({ where }: any) =>
         zapatos.find((z) => z.id === where.id) ?? null,
     };
@@ -173,6 +184,13 @@ describe('pedido completo en el chat', () => {
     await s.recibir('negro', tel);
     return s.recibir('18', tel);
   };
+
+  it('contestar «18» sigue con el modelo que se veía, no con otro que lleva 18 en el nombre', async () => {
+    const { s } = armar();
+    const r = await hastaPedir(s);
+    expect(textoDe(r)).toContain('Karemboo');
+    expect(textoDe(r)).not.toContain('dobdies');
+  });
 
   it('al confirmar la talla ofrece «Quiero pedirlo»', async () => {
     const { s } = armar();
