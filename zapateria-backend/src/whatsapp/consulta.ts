@@ -224,6 +224,8 @@ export interface Paso {
   color: string | null;
   linkEnviado: boolean;
   talla: number | null;
+  /** true cuando se confirmó que hay ese número (y color): se puede ofrecer pedirlo. */
+  disponible?: boolean;
 }
 
 /**
@@ -335,13 +337,16 @@ export function pasoConversacion(
         : coloresCon(talla).length
           ? ` en: ${lista(coloresCon(talla))}`
           : '';
-      return paso(
-        `${titulo}\n✅ ¡Buenas noticias! Sí tenemos talla ${talla}${donde}.\nPrecio: ${precio(talla)} el par.\n¿Te ayudo con algo más? 😊${pidioLink ? lineaLink() || sinPagina : ''}`,
-        false,
-        color,
-        pidioLink && !!pagina,
-        talla,
-      );
+      return {
+        ...paso(
+          `${titulo}\n✅ ¡Buenas noticias! Sí tenemos talla ${talla}${donde}.\nPrecio: ${precio(talla)} el par.\n¿Te ayudo con algo más? 😊${pidioLink ? lineaLink() || sinPagina : ''}`,
+          false,
+          color,
+          pidioLink && !!pagina,
+          talla,
+        ),
+        disponible: true,
+      };
     }
     const otros = color ? coloresCon(talla, color) : [];
     const abajo = [...disponibles].filter((t) => t < talla).pop();

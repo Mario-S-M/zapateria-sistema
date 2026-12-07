@@ -24,6 +24,9 @@ import { Inventario } from './entities/inventario.entity';
 import { PrecioRango } from './entities/precio-rango.entity';
 import { Marca } from './entities/marca.entity';
 import { Apartado } from './entities/apartado.entity';
+import { Pedido } from './entities/pedido.entity';
+import { PedidoItem } from './entities/pedido-item.entity';
+import { PedidoModule } from './pedido/pedido.module';
 import { ApartadoItem } from './entities/apartado-item.entity';
 import { Abono } from './entities/abono.entity';
 import { Publicacion } from './entities/publicacion.entity';
@@ -70,6 +73,8 @@ import { PublicacionModule } from './publicacion/publicacion.module';
         Marca,
         Apartado,
         ApartadoItem,
+        Pedido,
+        PedidoItem,
         Abono,
         Publicacion,
         UsoIa,
@@ -103,6 +108,7 @@ import { PublicacionModule } from './publicacion/publicacion.module';
     InventarioModule,
     MarcaModule,
     ApartadoModule,
+    PedidoModule,
     AgenteModule,
     PublicacionModule,
     GruposModule,

@@ -627,9 +627,16 @@ describe('servicio de WhatsApp con búsqueda abierta, fotos y botones', () => {
       '1 · bota 1',
       'whatsapp:+521',
     );
-    expect(typeof r).toBe('string');
-    expect(r as string).toContain('Sí tenemos talla 27');
-    expect(r as string).toContain('Negro');
+    // Hay ese número y color: lo dice y ofrece pedirlo con botones.
+    expect(textoDe(r)).toContain('Sí tenemos talla 27');
+    expect(textoDe(r)).toContain('Negro');
+    const botones = (r as any[]).find((x) => x.tipo === 'botones') as {
+      botones: { titulo: string }[];
+    };
+    expect(botones.botones.map((b) => b.titulo)).toEqual([
+      'Quiero pedirlo',
+      'Seguir viendo',
+    ]);
   });
 
   it('también se puede elegir escribiendo «la 1» o «la primera»', async () => {

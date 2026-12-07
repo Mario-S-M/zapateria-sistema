@@ -1,10 +1,17 @@
 import { createHash } from 'node:crypto';
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  Optional,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Inventario } from '../entities/inventario.entity';
 import { Zapato } from '../entities/zapato.entity';
-import { armarFicha } from '../publicacion/ficha';
+import { TipoEntrega, ZonaEntrega } from '../entities/pedido.entity';
+import { PedidoService } from '../pedido/pedido.service';
+import { armarFicha, precioParaTalla } from '../publicacion/ficha';
 import { AgrupadorMensajes } from './agrupar';
 import {
   buscarAlternativas,
@@ -29,6 +36,14 @@ import {
 import { Contextos, paginaDe } from './contexto';
 import { ClienteIa, OpenAiRedactor, respuestaConfiable } from './ia';
 import { Salida, salidasDeOpciones, zapatoDeBoton } from './opciones';
+import {
+  avanzar,
+  BOTON,
+  Borrador,
+  iniciar,
+  Mensaje,
+  PREFIJO_PEDIDO,
+} from './pedido.flow';
 import {
   conPresentacion,
   Conversaciones,
@@ -146,6 +161,7 @@ export class WhatsappService {
     @InjectRepository(Zapato) private zapatos: Repository<Zapato>,
     @InjectRepository(Inventario) private inventario: Repository<Inventario>,
     private readonly catalogo: CatalogoService,
+    @Optional() private readonly pedidos?: PedidoService,
   ) {}
 
   /**
@@ -171,6 +187,9 @@ export class WhatsappService {
     textoBoton: string,
     remitente = '',
   ): Promise<Respuesta> {
+    if (payload?.startsWith(PREFIJO_PEDIDO)) {
+      return this.botonDePedido(payload, this.claveDe(remitente), remitente);
+    }
     const zapatoId = zapatoDeBoton(payload);
     if (!zapatoId) return this.recibir(textoBoton, remitente);
     const clave = this.claveDe(remitente);
@@ -383,7 +402,7 @@ export class WhatsappService {
       linkEnviado: boolean;
       talla?: number | null;
     } | null,
-  ): Promise<string> {
+  ): Promise<Respuesta> {
     const paso = pasoConversacion(
       zapato,
       ficha,
@@ -399,6 +418,22 @@ export class WhatsappService {
       linkEnviado: paso.linkEnviado,
       talla: paso.talla,
     });
+    // Hay ese número en ese color: se ofrece pedirlo con botones.
+    if (paso.disponible && paso.color) {
+      return [
+        {
+          tipo: 'botones',
+          texto: paso.texto.replace(
+            '¿Te ayudo con algo más? 😊',
+            '¿Lo quieres pedir? 👇',
+          ),
+          botones: [
+            { titulo: 'Quiero pedirlo', id: BOTON.iniciar },
+            { titulo: 'Seguir viendo', id: BOTON.otros },
+          ],
+        },
+      ];
+    }
     // Las preguntas guiadas y los textos con link salen tal cual; la IA solo da naturalidad al resto.
     return paso.guiada || paso.texto.includes('http')
       ? paso.texto
@@ -435,6 +470,17 @@ export class WhatsappService {
       // Solo pregunta dónde están: se da la dirección y no se retoma la pregunta anterior.
       if (direccion && !encontrados.length) return direccion;
       const contexto = this.contextos.get(clave);
+
+      // Pedido a medias: lo que escribe es respuesta al paso en el que va.
+      if (contexto?.pedido && tipoDeMensaje(texto) !== 'saludo') {
+        return await this.pasoDePedido(
+          contexto.pedido,
+          texto,
+          undefined,
+          clave,
+          remitente,
+        );
+      }
 
       // «más»: las siguientes opciones de la misma búsqueda.
       if (
@@ -608,6 +654,150 @@ export class WhatsappService {
       // Sin detalles ni mensajes del cliente en el registro.
       this.logger.error(`Consulta de WhatsApp: ${(e as Error).message}`);
       return 'Tuvimos un problema para consultar las existencias. ¿Me escribes de nuevo en un momento? 🙏';
+    }
+  }
+
+  /** Botones del pedido: «Quiero pedirlo», recoger o domicilio, confirmar o cancelar. */
+  private async botonDePedido(
+    payload: string,
+    clave: string,
+    remitente: string,
+  ): Promise<Respuesta> {
+    const contexto = this.contextos.get(clave);
+    if (payload === BOTON.otros) {
+      return '¡Claro! 😊 Cuéntame qué otro calzado buscas, o escribe «más» para ver otras opciones.';
+    }
+    if (payload === BOTON.iniciar) return this.iniciarPedido(clave);
+    if (!contexto?.pedido) {
+      return 'Ese pedido ya no está activo 😊 Dime qué calzado quieres y lo empezamos de nuevo.';
+    }
+    return this.pasoDePedido(contexto.pedido, '', payload, clave, remitente);
+  }
+
+  /** Toma el calzado que el cliente venía viendo (modelo, color y talla) y empieza su pedido. */
+  private async iniciarPedido(clave: string): Promise<Respuesta> {
+    const contexto = this.contextos.get(clave);
+    const { zapatoId, color, talla } = contexto ?? {};
+    const faltaDato =
+      '¡Con gusto! 😊 Dime primero qué calzado, color y número quieres y lo pedimos.';
+    if (!contexto || !zapatoId || !color || talla == null) return faltaDato;
+    try {
+      const zapato = await this.zapatos.findOne({
+        where: { id: zapatoId },
+        relations: ['precioRangos'],
+      });
+      const filas = await this.inventario.find({
+        where: { zapatoId, talla },
+        relations: ['color'],
+      });
+      const fila = filas.find(
+        (f) => f.color?.nombre === color && f.cantidad > 0,
+      );
+      if (!zapato || !fila?.colorId) return faltaDato;
+      const precio = precioParaTalla(
+        talla,
+        (zapato.precioRangos ?? []).map((r) => ({
+          medidaInicio: Number(r.medidaInicio),
+          medidaFin: Number(r.medidaFin),
+          precioPublico: Number(r.precioPublico),
+        })),
+        Number(zapato.precioPublico),
+      );
+      const r = iniciar({
+        zapatoId,
+        colorId: fila.colorId,
+        nombre: `${zapato.nombre} ${zapato.modelo}`.trim(),
+        color,
+        talla,
+        precio,
+      });
+      this.contextos.set(clave, { ...contexto, pedido: r.borrador });
+      return this.aSalidas(r.mensaje);
+    } catch (e) {
+      this.logger.error(
+        `No se pudo iniciar el pedido: ${(e as Error).message}`,
+      );
+      return 'Tuvimos un problema para empezar tu pedido 🙏 ¿Me escribes de nuevo en un momento?';
+    }
+  }
+
+  private aSalidas(m: Mensaje): Respuesta {
+    return m.botones
+      ? [{ tipo: 'botones', texto: m.texto, botones: m.botones }]
+      : m.texto;
+  }
+
+  /** Un paso del pedido (texto o botón); al confirmar lo guarda y aparta el stock. */
+  private async pasoDePedido(
+    borrador: Borrador,
+    texto: string,
+    boton: string | undefined,
+    clave: string,
+    remitente: string,
+  ): Promise<Respuesta> {
+    const contexto = this.contextos.get(clave);
+    const r = avanzar(borrador, texto, boton);
+    const sinPedido = () => {
+      if (contexto)
+        this.contextos.set(clave, { ...contexto, pedido: undefined });
+    };
+    if (r.accion === 'cancelar') {
+      sinPedido();
+      return r.mensaje.texto;
+    }
+    if (r.accion === 'crear') {
+      sinPedido();
+      return this.crearPedido(r.borrador, remitente);
+    }
+    if (contexto)
+      this.contextos.set(clave, { ...contexto, pedido: r.borrador });
+    return this.aSalidas(r.mensaje);
+  }
+
+  private async crearPedido(
+    b: Borrador,
+    remitente: string,
+  ): Promise<Respuesta> {
+    if (!this.pedidos) {
+      return 'Por ahora no puedo registrar pedidos por aquí 🙏 Un asesor te atiende en un momento.';
+    }
+    try {
+      const domicilio = b.entrega === 'domicilio';
+      const pedido = await this.pedidos.crear({
+        clienteNombre: b.nombre ?? 'Cliente',
+        clienteTelefono: remitente.replace(/^whatsapp:/, '') || null,
+        tipoEntrega: domicilio ? TipoEntrega.DOMICILIO : TipoEntrega.TIENDA,
+        zona: domicilio
+          ? b.zona === 'local'
+            ? ZonaEntrega.LOCAL
+            : ZonaEntrega.NACIONAL
+          : null,
+        calle: b.calle ?? null,
+        colonia: b.colonia ?? null,
+        codigoPostal: b.cp ?? null,
+        items: [
+          {
+            zapatoId: b.item.zapatoId,
+            colorId: b.item.colorId,
+            nombre: b.item.nombre,
+            color: b.item.color,
+            talla: b.item.talla,
+            cantidad: 1,
+            precioUnitario: b.item.precio,
+          },
+        ],
+      });
+      // Sin datos del cliente en el registro.
+      this.logger.log(`Pedido nuevo ${pedido.folio}`);
+      return domicilio
+        ? `¡Listo, ${b.nombre}! 🎉 Tu pedido *${pedido.folio}* quedó registrado y tu calzado apartado.\nUn asesor te confirma el costo del envío y te manda por aquí el link de pago 😊`
+        : `¡Listo, ${b.nombre}! 🎉 Tu pedido *${pedido.folio}* quedó apartado para que lo recojas en tienda.\nTe avisamos por aquí cuando esté todo listo 😊`;
+    } catch (e) {
+      if (e instanceof ConflictException) {
+        return 'Uy, justo se acaba de agotar ese par 😕 Pero déjame ayudarte a buscar otro parecido: ¿lo quieres en otro color o en otro número?';
+      }
+      this.logger.error(`No se pudo crear el pedido: ${(e as Error).message}`);
+      return 'Tuvimos un problema para registrar tu pedido 🙏 ¿Me escribes de nuevo en un momento?';
     }
   }
 

@@ -1,4 +1,5 @@
 import { Criterios } from './catalogo';
+import type { Borrador } from './pedido.flow';
 import { sinAcentos } from './consulta';
 
 /** Lo que el bot recuerda de un cliente mientras la conversación sigue viva. */
@@ -15,6 +16,8 @@ export interface Contexto {
   desde?: number;
   /** Todo lo que ya se le mostró en esta búsqueda, para no repetir al ofrecer alternativas. */
   vistas?: string[];
+  /** Pedido a medias: lo que va diciendo el cliente para recoger o recibir su calzado. */
+  pedido?: Borrador;
   /** Búsqueda abierta a medias: el bot pide numeración y color antes de mostrar opciones. */
   buscando?: {
     criterios: Criterios;

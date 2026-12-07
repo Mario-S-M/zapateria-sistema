@@ -7,6 +7,7 @@ import { ConversacionWa } from '../entities/conversacion-wa.entity';
 import { MensajeWa } from '../entities/mensaje-wa.entity';
 import { FotoWa } from '../entities/foto-wa.entity';
 import { AuthModule } from '../auth/auth.module';
+import { PedidoModule } from '../pedido/pedido.module';
 import { ChatsController } from './chats.controller';
 import { ChatsGateway } from './chats.gateway';
 import { ChatsService } from './chats.service';
@@ -26,6 +27,7 @@ import { WhatsappService } from './whatsapp.service';
       FotoWa,
     ]),
     AuthModule,
+    PedidoModule,
   ],
   controllers: [WhatsappController, ChatsController],
   providers: [
