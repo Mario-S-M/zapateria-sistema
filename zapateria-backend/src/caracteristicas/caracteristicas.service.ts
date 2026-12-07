@@ -6,6 +6,8 @@ import { IsNull, Repository } from 'typeorm';
 import { Zapato } from '../entities/zapato.entity';
 import {
   Clasificador,
+  ClasificadorConRespaldo,
+  ClasificadorOpenAi,
   ClasificadorOpenRouter,
   MIN_CARACTERISTICAS,
   SinCreditos,
@@ -23,9 +25,20 @@ export interface ResultadoClasificacion {
 export class CaracteristicasService {
   private readonly logger = new Logger(CaracteristicasService.name);
   /** Se puede cambiar en pruebas. */
-  clasificador: Clasificador | null = process.env.OPENROUTER_API_KEY
-    ? new ClasificadorOpenRouter(process.env.OPENROUTER_API_KEY)
-    : null;
+  clasificador: Clasificador | null =
+    process.env.OPENROUTER_API_KEY || process.env.OPENAI_API_KEY
+      ? new ClasificadorConRespaldo(
+          process.env.OPENROUTER_API_KEY
+            ? new ClasificadorOpenRouter(process.env.OPENROUTER_API_KEY)
+            : null,
+          process.env.OPENAI_API_KEY
+            ? new ClasificadorOpenAi(
+                process.env.OPENAI_API_KEY,
+                process.env.OPENAI_MODEL || undefined,
+              )
+            : null,
+        )
+      : null;
   private corriendo = false;
 
   constructor(

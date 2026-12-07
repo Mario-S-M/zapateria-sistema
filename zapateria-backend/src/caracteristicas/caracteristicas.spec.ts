@@ -7,6 +7,7 @@ import {
 import {
   caracteristicaDe,
   Clasificador,
+  ClasificadorConRespaldo,
   interpretarCaracteristicas,
   limpiarCaracteristicas,
   SinCreditos,
@@ -153,5 +154,33 @@ describe('características de los calzados', () => {
     expect((await s.clasificar()).motivo).toBe('sin_creditos');
     await s.alDarDeAlta('z1');
     expect(llamadas).toBe(0);
+  });
+});
+
+describe('respaldo cuando se acaba OpenRouter', () => {
+  it('pasa a OpenAI sin perder el calzado y ya no vuelve a OpenRouter', async () => {
+    let principal = 0;
+    let respaldo = 0;
+    const c = new ClasificadorConRespaldo(
+      {
+        hayCreditos: async () => true,
+        clasificar: async () => {
+          principal++;
+          throw new SinCreditos('429');
+        },
+      },
+      {
+        hayCreditos: async () => true,
+        clasificar: async () => {
+          respaldo++;
+          return DIEZ;
+        },
+      },
+    );
+    const d = { nombre: 'a', modelo: '1', categoria: null };
+    expect(await c.clasificar(d)).toEqual(DIEZ);
+    expect(await c.clasificar(d)).toEqual(DIEZ);
+    expect([principal, respaldo]).toEqual([1, 2]);
+    expect(await c.hayCreditos()).toBe(true);
   });
 });

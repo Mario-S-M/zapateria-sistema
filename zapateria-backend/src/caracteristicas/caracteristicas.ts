@@ -287,3 +287,113 @@ export class ClasificadorOpenRouter implements Clasificador {
     return mejor;
   }
 }
+
+/** Respaldo con OpenAI (visión + lista cerrada); cuesta fracciones de centavo por calzado. */
+export class ClasificadorOpenAi implements Clasificador {
+  constructor(
+    private readonly clave: string,
+    private readonly modelo = 'gpt-5-nano',
+  ) {}
+
+  hayCreditos(): Promise<boolean> {
+    return Promise.resolve(true);
+  }
+
+  async clasificar(d: DatosCalzado): Promise<string[]> {
+    const contenido: unknown[] = [
+      {
+        type: 'input_text',
+        text: `Calzado: ${d.nombre} ${d.modelo}. Categoría: ${d.categoria ?? 'sin categoría'}.`,
+      },
+    ];
+    if (d.imagen) {
+      contenido.push({
+        type: 'input_image',
+        image_url: `data:${d.imagen.mime};base64,${d.imagen.bytes.toString('base64')}`,
+        detail: 'low',
+      });
+    }
+    const res = await fetch('https://api.openai.com/v1/responses', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.clave}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: this.modelo,
+        store: false,
+        reasoning: { effort: 'minimal' },
+        max_output_tokens: 600,
+        text: {
+          format: {
+            type: 'json_schema',
+            name: 'caracteristicas',
+            strict: true,
+            schema: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                caracteristicas: {
+                  type: 'array',
+                  minItems: MIN_CARACTERISTICAS,
+                  maxItems: MAX_CARACTERISTICAS,
+                  items: { type: 'string', enum: CLAVES_CARACTERISTICA },
+                },
+              },
+              required: ['caracteristicas'],
+            },
+          },
+        },
+        input: [
+          { role: 'system', content: INSTRUCCIONES },
+          { role: 'user', content: contenido },
+        ],
+      }),
+      signal: AbortSignal.timeout(60000),
+    });
+    if (res.status === 402 || res.status === 429) {
+      throw new SinCreditos(`OpenAI respondió ${res.status}`);
+    }
+    if (!res.ok) throw new Error(`OpenAI respondió ${res.status}`);
+    const json = (await res.json()) as {
+      output?: { content?: { type?: string; text?: string }[] }[];
+    };
+    const texto = (json.output ?? [])
+      .flatMap((o) => o.content ?? [])
+      .filter((c) => c.type === 'output_text' && c.text)
+      .map((c) => c.text)
+      .join('');
+    return interpretarCaracteristicas(texto);
+  }
+}
+
+/** Usa el principal mientras tenga créditos; cuando se agota, pasa al respaldo. */
+export class ClasificadorConRespaldo implements Clasificador {
+  private principalAgotado = false;
+
+  constructor(
+    private readonly principal: Clasificador | null,
+    private readonly respaldo: Clasificador | null,
+  ) {}
+
+  async hayCreditos(): Promise<boolean> {
+    if (this.principal && !this.principalAgotado) {
+      if (await this.principal.hayCreditos()) return true;
+      this.principalAgotado = true;
+    }
+    return (await this.respaldo?.hayCreditos()) ?? false;
+  }
+
+  async clasificar(d: DatosCalzado): Promise<string[]> {
+    if (this.principal && !this.principalAgotado) {
+      try {
+        return await this.principal.clasificar(d);
+      } catch (e) {
+        if (!(e instanceof SinCreditos) || !this.respaldo) throw e;
+        this.principalAgotado = true;
+      }
+    }
+    if (!this.respaldo) throw new SinCreditos('Sin créditos');
+    return this.respaldo.clasificar(d);
+  }
+}
