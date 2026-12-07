@@ -9,6 +9,7 @@ import { ZapatoController } from './zapato.controller';
 import { ZapatoService } from './zapato.service';
 import { UploadModule } from '../upload/upload.module';
 import { MarcaModule } from '../marca/marca.module';
+import { CaracteristicasModule } from '../caracteristicas/caracteristicas.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { MarcaModule } from '../marca/marca.module';
     ]),
     UploadModule,
     MarcaModule,
+    CaracteristicasModule,
   ],
   controllers: [ZapatoController],
   providers: [ZapatoService],

@@ -49,6 +49,10 @@ export class Zapato {
   @Column({ type: 'simple-json', nullable: true })
   fotos: string[] | null;
 
+  /** Características (formal, trabajo, descanso, baño…): la IA las propone y ayudan al bot de WhatsApp. */
+  @Column({ type: 'simple-json', nullable: true })
+  caracteristicas: string[] | null;
+
   @Column('decimal', { precision: 10, scale: 2 })
   precioCompra: number;
 

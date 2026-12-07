@@ -22,6 +22,7 @@ import {
   pideUbicacion,
   respuestaVarios,
   SIN_RESULTADO,
+  sinAcentos,
   UBICACION,
 } from './consulta';
 import { Contextos, paginaDe } from './contexto';
@@ -234,6 +235,45 @@ export class WhatsappService {
     );
   }
 
+  /**
+   * Antes de mostrar opciones se pide la numeración y el color: hay modelos que sí vienen en
+   * ciertas tallas y otros que no, y así solo se ofrece lo que de verdad le sirve.
+   */
+  private async avanzarBusqueda(
+    clave: string,
+    criterios: Criterios,
+    preguntoTalla: boolean,
+    preguntoColor: boolean,
+    omitir: boolean,
+  ): Promise<Respuesta> {
+    const pregunta = (texto: string, talla: boolean, color: boolean) => {
+      this.contextos.set(clave, {
+        zapatoId: '',
+        color: null,
+        linkEnviado: false,
+        talla: criterios.talla,
+        criterios,
+        buscando: { criterios, preguntoTalla: talla, preguntoColor: color },
+      });
+      return texto;
+    };
+    if (!omitir && criterios.talla === null && !preguntoTalla) {
+      return pregunta(
+        '¡Claro! 😊 ¿En qué número lo necesitas? Así te muestro solo lo que sí tengo en tu talla 👟',
+        true,
+        preguntoColor,
+      );
+    }
+    if (!omitir && criterios.color === null && !preguntoColor) {
+      return pregunta(
+        'Perfecto 👌 ¿Algún color en especial? Si te da igual, dime «cualquiera».',
+        preguntoTalla,
+        true,
+      );
+    }
+    return await this.opciones(clave, criterios, 'texto');
+  }
+
   /** El cliente eligió uno de los calzados ofrecidos: se sigue con color y numeración. */
   private async elegirOpcion(
     zapatoId: string,
@@ -356,6 +396,38 @@ export class WhatsappService {
         );
       }
 
+      // Búsqueda a medias: el cliente contesta la numeración o el color que se le preguntó.
+      if (
+        contexto?.buscando &&
+        !encontrados.length &&
+        tipoDeMensaje(texto) !== 'saludo'
+      ) {
+        const nuevo = extraerCriterios(texto, await this.catalogo.colores());
+        const omitir =
+          /\b(cualquier|da igual|me da igual|no se|lo que sea|todas|todos|sin preferencia)/.test(
+            sinAcentos(texto),
+          );
+        if (omitir || nuevo.talla !== null || hayBusqueda(nuevo)) {
+          const prev = contexto.buscando.criterios;
+          const unidos: Criterios = {
+            tipo: nuevo.tipo ?? prev.tipo,
+            color: nuevo.color ?? prev.color,
+            colorTexto: nuevo.colorTexto ?? prev.colorTexto,
+            talla: nuevo.talla ?? prev.talla,
+            publico: nuevo.publico ?? prev.publico,
+          };
+          return con(
+            await this.avanzarBusqueda(
+              clave,
+              unidos,
+              contexto.buscando.preguntoTalla,
+              contexto.buscando.preguntoColor,
+              omitir,
+            ),
+          );
+        }
+      }
+
       // «una bota negra en 27»: sin nombrar un modelo, se buscan opciones y se muestran con foto.
       if (!encontrados.length && tipoDeMensaje(texto) !== 'saludo') {
         const criterios = extraerCriterios(
@@ -364,7 +436,9 @@ export class WhatsappService {
         );
         // Un color suelto («café», «y en negro») es respuesta a la pregunta anterior si hay una.
         if (hayBusqueda(criterios) && (criterios.tipo !== null || !contexto)) {
-          return con(await this.opciones(clave, criterios, 'texto'));
+          return con(
+            await this.avanzarBusqueda(clave, criterios, false, false, false),
+          );
         }
       }
 

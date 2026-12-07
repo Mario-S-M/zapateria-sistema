@@ -639,7 +639,7 @@ describe('servicio de WhatsApp con búsqueda abierta, fotos y botones', () => {
   it('un modelo por nombre sigue funcionando como antes', async () => {
     const s = armar();
     const r = await s.recibir('tenis 4', 'whatsapp:+522');
-    expect(textoDe(r)).toContain('tenis');
+    expect(textoDe(r)).toMatch(/color/i);
   });
 
   it('una foto de bota negra ofrece opciones parecidas', async () => {
@@ -806,10 +806,17 @@ describe('«zapato de dama para fiesta» (caso real) y nombres con varios modelo
 
   it('ofrece calzado de vestir con foto y NO una pantufla ni una sandalia', async () => {
     const s = armar2();
-    const r = (await s.recibir(
+    const q1 = await s.recibir(
       'Ayúdame, quiero un zapato de dama como para usar en fiesta o con vestido',
       'whatsapp:+521',
-    )) as any[];
+    );
+    // Antes de ofrecer nada, pregunta numeración y luego color.
+    expect(typeof q1).toBe('string');
+    expect(q1 as string).toMatch(/¿En qué número/);
+    const q2 = await s.recibir('24', 'whatsapp:+521');
+    expect(typeof q2).toBe('string');
+    expect(q2 as string).toMatch(/color/i);
+    const r = (await s.recibir('cualquiera', 'whatsapp:+521')) as any[];
     expect(Array.isArray(r)).toBe(true);
     const fotos = r
       .filter((x) => x.tipo === 'foto')
@@ -822,10 +829,10 @@ describe('«zapato de dama para fiesta» (caso real) y nombres con varios modelo
   });
 
   it('«tacones para una boda» también lleva a calzado de vestir', async () => {
-    const r = (await armar2().recibir(
-      'busco tacones para una boda',
-      'whatsapp:+522',
-    )) as any[];
+    const s = armar2();
+    const q = await s.recibir('busco tacones para una boda', 'whatsapp:+522');
+    expect(q as string).toMatch(/¿En qué número/);
+    const r = (await s.recibir('cualquiera', 'whatsapp:+522')) as any[];
     expect(r.filter((x) => x.tipo === 'foto').length).toBeGreaterThan(0);
   });
 

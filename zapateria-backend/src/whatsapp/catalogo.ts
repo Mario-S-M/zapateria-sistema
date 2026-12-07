@@ -1,5 +1,6 @@
 import { precioParaTalla, RangoPrecio } from '../publicacion/ficha';
 import { sinAcentos } from './consulta';
+import { caracteristicaDe } from '../caracteristicas/caracteristicas';
 
 /** Una existencia del inventario con los datos del calzado (una fila por color y talla). */
 export interface FilaCatalogo {
@@ -13,6 +14,8 @@ export interface FilaCatalogo {
   color: string | null;
   talla: number;
   cantidad: number;
+  /** Características (trabajo, formal, baño…), propuestas con IA. */
+  caracteristicas?: string[];
 }
 
 /** Lo que el cliente busca. Todo es opcional; se toma de su texto o de una foto. */
@@ -26,6 +29,8 @@ export interface Criterios {
   talla: number | null;
   /** A quién va dirigido; se deduce de las tallas porque el inventario no tiene ese dato. */
   publico: Publico | null;
+  /** Para qué lo quiere: clave de CARACTERISTICAS («trabajo», «fiesta»…). */
+  caracteristica?: string | null;
 }
 
 export type Publico = 'dama' | 'caballero' | 'infantil';
@@ -244,6 +249,7 @@ export function extraerCriterios(
     colorTexto,
     talla: numero ?? null,
     publico,
+    caracteristica: caracteristicaDe(palabras),
   };
 }
 
@@ -263,7 +269,8 @@ export function colorDe(
 }
 
 /** Solo se trata como búsqueda abierta si dice qué tipo o qué color quiere. */
-export const hayBusqueda = (c: Criterios) => !!(c.tipo || c.color || c.publico);
+export const hayBusqueda = (c: Criterios) =>
+  !!(c.tipo || c.color || c.publico || c.caracteristica);
 
 const esDelTipo = (f: FilaCatalogo, clave: string): boolean => {
   const tipo = TIPOS.find((t) => t.clave === clave);
@@ -303,9 +310,16 @@ export function buscarOpciones(
         esDelPublico(tallasPorZapato.get(f.zapatoId) ?? [], c.publico!),
       )
     : conStock;
-  const delTipo = c.tipo
+  let delTipo = c.tipo
     ? delPublico.filter((f) => esDelTipo(f, c.tipo!))
     : delPublico;
+  // La característica (trabajo, formal, baño…) afina lo que ya hay; si ninguno la tiene marcada, no estorba.
+  if (c.caracteristica) {
+    const conCaracteristica = (c.tipo ? delTipo : delPublico).filter((f) =>
+      f.caracteristicas?.includes(c.caracteristica!),
+    );
+    if (conCaracteristica.length) delTipo = conCaracteristica;
+  }
 
   const niveles: {
     nivel: 0 | 1 | 2 | 3;
@@ -331,7 +345,11 @@ export function buscarOpciones(
       vale: !!c.color && c.talla !== null,
       filas: delTipo.filter((f) => !c.color || colorCoincide(f, c.color)),
     },
-    { nivel: 3, vale: !!(c.tipo || c.publico), filas: delTipo },
+    {
+      nivel: 3,
+      vale: !!(c.tipo || c.publico || c.caracteristica),
+      filas: delTipo,
+    },
   ];
 
   for (const n of niveles) {

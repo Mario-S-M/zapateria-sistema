@@ -11,6 +11,12 @@ export interface Contexto {
   criterios?: Criterios;
   /** Calzados ofrecidos con fotos y botones, en orden: «la 2» se entiende como el segundo. */
   ofrecidas?: string[];
+  /** Búsqueda abierta a medias: el bot pide numeración y color antes de mostrar opciones. */
+  buscando?: {
+    criterios: Criterios;
+    preguntoTalla: boolean;
+    preguntoColor: boolean;
+  };
 }
 
 /**

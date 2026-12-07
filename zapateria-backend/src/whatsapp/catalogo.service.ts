@@ -22,6 +22,11 @@ export class CatalogoService {
 
   private nombresDeColores: { nombres: string[]; hasta: number } | null = null;
 
+  /** Olvida lo guardado para que el próximo uso lea los datos nuevos. */
+  limpiar() {
+    this.cache = null;
+  }
+
   async filas(): Promise<FilaCatalogo[]> {
     if (this.cache && this.cache.hasta > Date.now()) return this.cache.filas;
     const existencias = await this.inventario.find({
@@ -57,6 +62,7 @@ export class CatalogoService {
         color: e.color?.nombre ?? null,
         talla: Number(e.talla),
         cantidad: e.cantidad,
+        caracteristicas: z.caracteristicas ?? [],
       });
     }
     this.cache = { filas, hasta: Date.now() + VIGENCIA_MS };

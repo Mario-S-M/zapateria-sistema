@@ -1,3 +1,4 @@
+import { CaracteristicasService } from '../caracteristicas/caracteristicas.service';
 import {
   Injectable,
   BadRequestException,
@@ -44,6 +45,7 @@ export class ZapatoService {
     private ventaItemRepository: Repository<VentaItem>,
     private uploadService: UploadService,
     private marcaService: MarcaService,
+    private caracteristicas: CaracteristicasService,
   ) {}
 
   async findAll(): Promise<Zapato[]> {
@@ -163,6 +165,8 @@ export class ZapatoService {
     if (!createdZapato) {
       throw new BadRequestException('Error al crear el zapato');
     }
+    // Si hay créditos de OpenRouter, la IA le pone sus características; sin ellos queda para después.
+    void this.caracteristicas.alDarDeAlta(savedZapato.id);
     return createdZapato;
   }
 
