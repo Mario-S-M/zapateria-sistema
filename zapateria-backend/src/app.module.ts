@@ -37,6 +37,8 @@ import { Dispositivo } from './entities/dispositivo.entity';
 import { Movimiento } from './entities/movimiento.entity';
 import { CodigoAcceso } from './entities/codigo-acceso.entity';
 import { Cuenta } from './entities/cuenta.entity';
+import { ConversacionWa } from './entities/conversacion-wa.entity';
+import { MensajeWa } from './entities/mensaje-wa.entity';
 import { EnviosModule } from './correo/envios.module';
 import { AuthModule } from './auth/auth.module';
 import { MovimientosModule } from './movimientos/movimientos.module';
@@ -77,6 +79,8 @@ import { PublicacionModule } from './publicacion/publicacion.module';
         Movimiento,
         CodigoAcceso,
         Cuenta,
+        ConversacionWa,
+        MensajeWa,
       ],
       synchronize: true,
       retryAttempts: 3,

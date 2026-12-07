@@ -29,5 +29,6 @@ import { Intentos } from './intentos';
     Intentos,
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
+  exports: [AuthService],
 })
 export class AuthModule {}

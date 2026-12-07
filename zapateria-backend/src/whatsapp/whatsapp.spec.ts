@@ -1,10 +1,18 @@
 import { armarFicha } from '../publicacion/ficha';
 import {
+  bandas,
   buscarModelos,
   leerColor,
+  leerRango,
   leerTalla,
+  Memoria,
+  pasoConversacion,
+  pideUbicacion,
   respuestaProducto,
+  SIN_RESULTADO,
+  UBICACION,
 } from './consulta';
+import { Contextos, paginaDe } from './contexto';
 import { respuestaConfiable } from './ia';
 import { AgrupadorMensajes } from './agrupar';
 import { mostrarEscribiendo } from './escribiendo';
@@ -81,26 +89,152 @@ describe('consulta de WhatsApp', () => {
     );
   });
 
-  it('avisa cuando no hay esa talla y dice cuáles sí', () => {
+  it('si no hay esa talla en ese color, dice dónde sí la hay', () => {
     const r = dar('karemboo 090 talla 18 cafe');
-    expect(r).toContain('no tenemos talla 18 en Cafe/Beige');
-    expect(r).toContain('Tallas disponibles: 15');
+    expect(r).toContain('En Cafe/Beige el 18 no lo tengo');
+    expect(r).toContain('sí lo tengo en: Negro/Gris');
   });
 
-  it('con solo el color dice sus tallas y pregunta la talla', () => {
+  it('con solo el color pregunta la numeración', () => {
     const r = dar('Hola, me interesa la bota Karemboo 090 color Negro/Gris');
-    expect(r).toContain('Sí tenemos Negro/Gris');
-    expect(r).toContain('Tallas (MX): 18');
-    expect(r).toContain('¿Qué talla buscas?');
-    expect(dar('karemboo 090 color rojo')).toContain(
-      'Colores: Cafe/Beige, Negro/Gris',
-    );
+    expect(r).toContain('en Negro/Gris');
+    expect(r).toContain('¡muy buena elección!');
+    expect(r).toContain('Tengo las tallas: 18');
+    expect(r).toContain('¿Cuál es tu número?');
   });
 
-  it('sin talla resume precios, colores y tallas', () => {
+  it('sin color identifica el modelo y pregunta el color', () => {
     const r = dar('karemboo 090');
-    expect(r).toContain('Colores: Cafe/Beige, Negro/Gris');
-    expect(r).toContain('Tallas (MX): 15, 18');
+    expect(r).toContain('ya identifiqué cuál es');
+    expect(r).toContain('• Cafe/Beige');
+    expect(r).toContain('• Negro/Gris');
+    expect(r).toContain('¿Cuál te gusta más?');
+    expect(dar('karemboo 090 color rojo')).toContain('• Cafe/Beige');
+  });
+
+  it('nunca da la dirección por su cuenta', () => {
+    for (const t of [
+      'karemboo 090',
+      'karemboo 090 cafe',
+      'karemboo 090 talla 15 cafe',
+      'karemboo 090 talla 18 cafe',
+    ]) {
+      expect(dar(t)).not.toContain('Plan de Ayala');
+      expect(dar(t)).not.toContain('Te esperamos');
+    }
+    expect(SIN_RESULTADO).not.toContain('Plan de Ayala');
+    expect(pideUbicacion('¿Dónde están ubicados?')).toBe(true);
+    expect(pideUbicacion('karemboo 090 talla 16')).toBe(false);
+    expect(UBICACION).toContain('Plan de Ayala');
+  });
+});
+
+describe('conversación guiada', () => {
+  const todas = [13, 13.5, 14, 14.5, 15, 15.5, 16.5, 17, 17.5, 18, 18.5, 19];
+  const grande = armarFicha(
+    [
+      ...todas.map((talla) => ({ talla, cantidad: 1, color: 'Café/Beige' })),
+      ...[16, 16.5].map((talla) => ({
+        talla,
+        cantidad: 1,
+        color: 'Negro/Gris',
+      })),
+    ],
+    [],
+    360,
+  );
+  const paso = (
+    texto: string,
+    memoria: Memoria | null = null,
+    pagina: string | null = null,
+  ) => pasoConversacion(productos[0], grande, [], 360, texto, memoria, pagina);
+
+  it('agrupa las numeraciones y entiende rangos y «y medio»', () => {
+    expect(bandas([15, 16, 17])).toBeNull();
+    expect(bandas(todas)).toEqual(['13 a 14.5', '15 a 17', '17.5 a 19']);
+    expect(leerRango('de 15 al 17', '090')).toEqual({ desde: 15, hasta: 17 });
+    expect(leerRango('karemboo 090', '090')).toBeNull();
+    expect(leerTalla('la 16 y medio', '090')).toBe(16.5);
+  });
+
+  it('con el color pregunta por grupos de numeración', () => {
+    const r = paso('karemboo 090 café');
+    expect(r.guiada).toBe(true);
+    expect(r.color).toBe('Café/Beige');
+    expect(r.texto).toContain('¿En qué numeración la buscas?');
+    expect(r.texto).toContain('• 13 a 14.5');
+  });
+
+  it('con un rango dice los números exactos de ese rango', () => {
+    const r = paso('15 al 17', { color: 'Café/Beige', linkEnviado: false });
+    expect(r.texto).toContain(
+      'En ese rango en Café/Beige tengo: 15, 15.5, 16.5, 17',
+    );
+    expect(r.texto).toContain('¿Cuál es tu número?');
+  });
+
+  it('si hay el número en algún color, dice en cuáles', () => {
+    const r = paso('el 16', null);
+    expect(r.texto).toContain('Sí tenemos talla 16 en: Negro/Gris');
+  });
+
+  it('si no hay el número en ningún color, ofrece el cercano con sus colores', () => {
+    const r = paso('el 20', null);
+    expect(r.guiada).toBe(false);
+    expect(r.texto).toContain('El 20 no lo tengo por ahora');
+    expect(r.texto).toContain('• 19 — $360 (Café/Beige)');
+    expect(r.texto).toContain('¿Te late alguna de esas opciones?');
+  });
+
+  it('con color elegido ofrece el mismo número en otros colores y los cercanos', () => {
+    const r = paso('el 16', { color: 'Café/Beige', linkEnviado: false });
+    expect(r.texto).toContain(
+      'En Café/Beige el 16 no lo tengo, pero ese mismo número sí lo tengo en: Negro/Gris',
+    );
+    expect(r.texto).toContain('• 15.5');
+    expect(r.texto).toContain('• 16.5');
+  });
+
+  it('manda el link de la página solo al identificar el modelo o si lo piden', () => {
+    const url = 'https://karemboo.aragorn-system.com';
+    const primero = paso('karemboo 090', null, url);
+    expect(primero.texto).toContain(url);
+    expect(primero.linkEnviado).toBe(true);
+    const despues = paso('café', { color: null, linkEnviado: true }, url);
+    expect(despues.texto).not.toContain('http');
+    const pidio = paso(
+      '¿tienes fotos?',
+      { color: 'Café/Beige', linkEnviado: true },
+      url,
+    );
+    expect(pidio.texto).toContain(url);
+    expect(paso('quiero ver fotos', null, null).texto).toContain(
+      'no tengo una página',
+    );
+    expect(paginaDe(productos[0])).toBe(url);
+    expect(paginaDe(productos[2])).toBeNull();
+  });
+
+  it('si cambia de color, conserva la talla que ya había pedido', () => {
+    const r = paso('¿y en negro?', {
+      color: 'Café/Beige',
+      linkEnviado: true,
+      talla: 16,
+    });
+    expect(r.texto).toContain('Sí tenemos talla 16 en Negro/Gris');
+    expect(r.talla).toBe(16);
+  });
+
+  it('agradecer no reinicia la conversación', () => {
+    const r = paso('gracias', { color: 'Café/Beige', linkEnviado: true });
+    expect(r.texto).toContain('¡Con gusto!');
+  });
+
+  it('el contexto caduca solo', () => {
+    const c = new Contextos(1000);
+    c.set('a', { zapatoId: '1', color: null, linkEnviado: false }, 0);
+    expect(c.get('a', 500)?.zapatoId).toBe('1');
+    expect(c.get('a', 2000)).toBeUndefined();
   });
 });
 

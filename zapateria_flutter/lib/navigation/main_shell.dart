@@ -13,6 +13,7 @@ import 'package:zapateria_flutter/screens/inversionistas_screen.dart';
 import 'package:zapateria_flutter/screens/categorias_screen.dart';
 import 'package:zapateria_flutter/screens/apartados_screen.dart';
 import 'package:zapateria_flutter/screens/asesor_screen.dart';
+import 'package:zapateria_flutter/screens/chats_screen.dart';
 import 'package:zapateria_flutter/screens/seguridad_screen.dart';
 import 'package:zapateria_flutter/components/protegido.dart';
 import 'package:zapateria_flutter/utils/cerrar_sesion.dart';
@@ -84,6 +85,7 @@ class _MainShellState extends State<MainShell> {
     Icons.storefront,
     Icons.security,
     Icons.support_agent,
+    Icons.forum,
   ];
 
   static const _labels = [
@@ -98,6 +100,7 @@ class _MainShellState extends State<MainShell> {
     'Marketplace',
     'Seguridad',
     'Asesor',
+    'Chats',
   ];
 
   List<Widget> get _pagesActuales => [
@@ -113,6 +116,7 @@ class _MainShellState extends State<MainShell> {
         PublicacionesScreen(activo: _currentIndex == _marketplaceIndex),
         const SeguridadScreen(),
         AsesorScreen(activo: _currentIndex == _asesorIndex),
+        const ChatsScreen(),
       ];
 
   @override

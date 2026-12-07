@@ -27,7 +27,7 @@ export class MovimientosInterceptor implements NestInterceptor {
     // clientes: no se guardan ni sus números ni lo que escriben.
     if (
       !MUTACIONES.includes(req.method) ||
-      /^\/(api\/)?(mcp|whatsapp)\b/.test(ruta)
+      /^\/(api\/)?(mcp|whatsapp|chats)\b/.test(ruta)
     ) {
       return next.handle();
     }

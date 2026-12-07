@@ -10,10 +10,13 @@ import { conPresentacion, Conversaciones, tipoDeMensaje } from './presentacion';
 import {
   AYUDA,
   buscarModelos,
-  respuestaProducto,
+  pasoConversacion,
+  pideUbicacion,
   respuestaVarios,
   SIN_RESULTADO,
+  UBICACION,
 } from './consulta';
+import { Contextos, paginaDe } from './contexto';
 import { ClienteIa, OpenAiRedactor, respuestaConfiable } from './ia';
 
 const MAX_TEXTO = 600;
@@ -34,6 +37,9 @@ export class WhatsappService {
         )
       : null;
 
+  /** Qué modelo, color y numeración va eligiendo cada cliente en la conversación. */
+  private readonly contextos = new Contextos();
+
   /** Quién escribió hace poco: el primer mensaje de cada conversación lleva presentación. */
   private readonly conversaciones = new Conversaciones();
 
@@ -52,9 +58,7 @@ export class WhatsappService {
    * sola vez. Devuelve '' cuando otro mensaje más nuevo del cliente contestará por éste.
    */
   async recibir(mensaje: string, remitente = ''): Promise<string> {
-    const clave = createHash('sha256')
-      .update(remitente || 'anonimo')
-      .digest('hex');
+    const clave = this.claveDe(remitente);
     const juntos = await this.agrupador.juntar(clave, mensaje.trim());
     if (juntos === null) return '';
 
@@ -69,18 +73,36 @@ export class WhatsappService {
   async responder(mensaje: string, remitente = ''): Promise<string> {
     const texto = mensaje.trim().slice(0, MAX_TEXTO);
     if (!texto) return AYUDA;
+    const clave = this.claveDe(remitente);
+    // La dirección solo se da cuando el cliente la pide.
+    const direccion = pideUbicacion(texto) ? UBICACION : '';
+    const con = (cuerpo: string) =>
+      direccion ? `${direccion}\n\n${cuerpo}` : cuerpo;
     try {
       const productos = await this.zapatos.find({
         relations: ['precioRangos'],
         select: { id: true, nombre: true, modelo: true, precioPublico: true },
       });
-      const encontrados = buscarModelos(texto, productos);
+      let encontrados = buscarModelos(texto, productos);
+      // Solo pregunta dónde están: se da la dirección y no se retoma la pregunta anterior.
+      if (direccion && !encontrados.length) return direccion;
+      const contexto = this.contextos.get(clave);
+      // «café», «16» o «15 al 17» sin nombrar el modelo: se toma como respuesta a la pregunta anterior.
+      if (
+        !encontrados.length &&
+        contexto &&
+        tipoDeMensaje(texto) !== 'saludo'
+      ) {
+        const previo = productos.find((p) => p.id === contexto.zapatoId);
+        if (previo) encontrados = [previo];
+      }
       if (!encontrados.length) {
+        if (direccion) return direccion;
         return /^(hola|buenas|buenos|info|ayuda|menu)\b/i.test(texto)
           ? AYUDA
           : SIN_RESULTADO;
       }
-      if (encontrados.length > 1) return respuestaVarios(encontrados);
+      if (encontrados.length > 1) return con(respuestaVarios(encontrados));
 
       const zapato = productos.find((p) => p.id === encontrados[0].id)!;
       const filas = await this.inventario.find({
@@ -98,13 +120,41 @@ export class WhatsappService {
         rangos,
         base,
       );
-      const datos = respuestaProducto(zapato, ficha, rangos, base, texto);
-      return await this.pulir(datos, texto, remitente);
+      const memoria =
+        contexto && contexto.zapatoId === zapato.id ? contexto : null;
+      const paso = pasoConversacion(
+        zapato,
+        ficha,
+        rangos,
+        base,
+        texto,
+        memoria,
+        paginaDe(zapato),
+      );
+      this.contextos.set(clave, {
+        zapatoId: zapato.id,
+        color: paso.color,
+        linkEnviado: paso.linkEnviado,
+        talla: paso.talla,
+      });
+      // Las preguntas guiadas y los textos con link salen tal cual; la IA solo da naturalidad al resto.
+      const cuerpo =
+        paso.guiada || paso.texto.includes('http')
+          ? paso.texto
+          : await this.pulir(paso.texto, texto, remitente);
+      return con(cuerpo);
     } catch (e) {
       // Sin detalles ni mensajes del cliente en el registro.
       this.logger.error(`Consulta de WhatsApp: ${(e as Error).message}`);
-      return 'Tuvimos un problema para consultar las existencias. Intenta de nuevo en un momento o visítanos en tienda.';
+      return 'Tuvimos un problema para consultar las existencias. ¿Me escribes de nuevo en un momento? 🙏';
     }
+  }
+
+  /** Clave de un cliente sin guardar su número. */
+  private claveDe(remitente: string) {
+    return createHash('sha256')
+      .update(remitente || 'anonimo')
+      .digest('hex');
   }
 
   /** La IA da naturalidad a la respuesta del sistema; si inventa algo, se manda la del sistema. */
