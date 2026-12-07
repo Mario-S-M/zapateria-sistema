@@ -512,6 +512,17 @@ export class WhatsappService {
         const nuevo = extraerCriterios(texto, await this.catalogo.colores());
         if (hayBusqueda(nuevo) || nuevo.talla !== null) {
           const prev = contexto.criterios;
+          // Si cambia de qué busca (otro tipo, otro público o niña por niño), es una búsqueda
+          // nueva: no se heredan el número ni el color de la anterior.
+          const cambiaDeBusqueda =
+            (!!nuevo.tipo && nuevo.tipo !== prev.tipo) ||
+            (!!nuevo.publico && nuevo.publico !== prev.publico) ||
+            (!!nuevo.genero && nuevo.genero !== prev.genero);
+          if (cambiaDeBusqueda) {
+            return con(
+              await this.avanzarBusqueda(clave, nuevo, false, false, false),
+            );
+          }
           const unidos: Criterios = {
             tipo: nuevo.tipo ?? prev.tipo,
             color: nuevo.color ?? prev.color,
@@ -535,7 +546,13 @@ export class WhatsappService {
           await this.catalogo.colores(),
         );
         // Un color suelto («café», «y en negro») es respuesta a la pregunta anterior si hay una.
-        if (hayBusqueda(criterios) && (criterios.tipo !== null || !contexto)) {
+        if (
+          hayBusqueda(criterios) &&
+          (criterios.tipo !== null ||
+            criterios.publico !== null ||
+            criterios.genero != null ||
+            !contexto)
+        ) {
           return con(
             await this.avanzarBusqueda(clave, criterios, false, false, false),
           );

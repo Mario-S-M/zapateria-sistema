@@ -874,6 +874,16 @@ describe('«zapato de dama para fiesta» (caso real) y nombres con varios modelo
     expect(texto).toContain('¿O buscabas algo diferente?');
   });
 
+  it('pedir otra cosa («para niño» tras «para niña 16») empieza de nuevo y pregunta el número', async () => {
+    const s = armar2();
+    await s.recibir('zapatos para niña', 'whatsapp:+5211');
+    await s.recibir('24', 'whatsapp:+5211');
+    await s.recibir('cualquiera', 'whatsapp:+5211');
+    const q = await s.recibir('zapatos para niño', 'whatsapp:+5211');
+    expect(typeof q).toBe('string');
+    expect(q as string).toMatch(/¿En qué número/);
+  });
+
   it('para niños pregunta niña o niño antes del número y no acepta «cualquiera»', async () => {
     const s = armar2();
     const q1 = await s.recibir('quiero zapatos para niños', 'whatsapp:+529');
