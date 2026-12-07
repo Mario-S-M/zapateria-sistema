@@ -111,7 +111,28 @@ export const TIPOS: Tipo[] = [
   },
   {
     clave: 'formal',
-    palabras: ['formal', 'formales', 'vestir'],
+    // Incluye la ocasión («fiesta», «vestido», «boda») y el calzado de vestir de dama.
+    palabras: [
+      'formal',
+      'formales',
+      'vestir',
+      'fiesta',
+      'fiestas',
+      'vestido',
+      'vestidos',
+      'elegante',
+      'elegantes',
+      'boda',
+      'graduacion',
+      'gala',
+      'tacon',
+      'tacones',
+      'zapatilla',
+      'zapatillas',
+      'flats',
+      'balerina',
+      'balerinas',
+    ],
     categorias: ['formal'],
     enNombre: [],
   },
@@ -275,6 +296,32 @@ export function buscarOpciones(
     return { nivel: n.nivel, opciones, total: ordenados.length };
   }
   return { nivel: -1, opciones: [], total: 0 };
+}
+
+/** Opciones de unos calzados ya identificados por su nombre (varios con el mismo nombre). */
+export function opcionesDeZapatos(
+  ids: string[],
+  filas: FilaCatalogo[],
+  max = 3,
+): Resultado {
+  const sinCriterios: Criterios = {
+    tipo: null,
+    color: null,
+    colorTexto: null,
+    talla: null,
+  };
+  const conStock = filas.filter(
+    (f) => f.cantidad > 0 && ids.includes(f.zapatoId),
+  );
+  const vistos = [...new Set(conStock.map((f) => f.zapatoId))];
+  const opciones = vistos.slice(0, max).map((id) =>
+    aOpcion(
+      conStock.find((f) => f.zapatoId === id)!,
+      conStock.filter((f) => f.zapatoId === id),
+      sinCriterios,
+    ),
+  );
+  return { nivel: opciones.length ? 0 : -1, opciones, total: vistos.length };
 }
 
 function aOpcion(f: FilaCatalogo, todas: FilaCatalogo[], c: Criterios): Opcion {

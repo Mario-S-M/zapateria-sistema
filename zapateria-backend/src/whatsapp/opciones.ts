@@ -34,8 +34,8 @@ const NOMBRES: Record<
     femenino: false,
   },
   formal: {
-    singular: 'zapato formal',
-    plural: 'zapatos formales',
+    singular: 'calzado de vestir',
+    plural: 'calzado de vestir',
     femenino: false,
   },
   casual: {
@@ -90,8 +90,11 @@ const sinColor = (c: Criterios): Criterios => ({
 function introduccion(
   c: Criterios,
   r: Resultado,
-  origen: 'texto' | 'foto',
+  origen: 'texto' | 'foto' | 'modelos',
 ): string {
+  if (origen === 'modelos' && r.nivel === 0) {
+    return '¡Tenemos varios modelos con ese nombre! 😊 Mira cuáles 👇';
+  }
   const foto = origen === 'foto';
   switch (r.nivel) {
     case 0:
@@ -136,7 +139,7 @@ const recortar = (t: string, max: number) =>
 export function salidasDeOpciones(
   c: Criterios,
   r: Resultado,
-  origen: 'texto' | 'foto',
+  origen: 'texto' | 'foto' | 'modelos',
   urlFoto: (ruta: string) => string,
 ): Salida[] {
   const salidas: Salida[] = [

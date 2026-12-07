@@ -12,6 +12,7 @@ import {
   Criterios,
   extraerCriterios,
   hayBusqueda,
+  opcionesDeZapatos,
 } from './catalogo';
 import { CatalogoService } from './catalogo.service';
 import {
@@ -213,9 +214,13 @@ export class WhatsappService {
   private async opciones(
     clave: string,
     criterios: Criterios,
-    origen: 'texto' | 'foto',
+    origen: 'texto' | 'foto' | 'modelos',
+    ids?: string[],
   ): Promise<Salida[]> {
-    const resultado = buscarOpciones(criterios, await this.catalogo.filas());
+    const filas = await this.catalogo.filas();
+    const resultado = ids
+      ? opcionesDeZapatos(ids, filas)
+      : buscarOpciones(criterios, filas);
     this.contextos.set(clave, {
       zapatoId: '',
       color: null,
@@ -378,7 +383,23 @@ export class WhatsappService {
           ? AYUDA
           : SIN_RESULTADO;
       }
-      if (encontrados.length > 1) return con(respuestaVarios(encontrados));
+      if (encontrados.length > 1) {
+        // Varios con ese nombre: se muestran con foto y botones; sin existencias, solo la lista.
+        const ids = encontrados.map((p) => p.id);
+        const sinCriterios: Criterios = {
+          tipo: null,
+          color: null,
+          colorTexto: null,
+          talla: null,
+        };
+        const salidas = await this.opciones(
+          clave,
+          sinCriterios,
+          'modelos',
+          ids,
+        );
+        return con(salidas.length > 1 ? salidas : respuestaVarios(encontrados));
+      }
 
       const zapato = await this.zapatos.findOne({
         where: { id: encontrados[0].id },

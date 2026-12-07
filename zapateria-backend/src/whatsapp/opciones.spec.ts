@@ -737,3 +737,105 @@ describe('servicio de WhatsApp con búsqueda abierta, fotos y botones', () => {
     expect(analizar).toHaveBeenCalledTimes(6);
   });
 });
+
+describe('«zapato de dama para fiesta» (caso real) y nombres con varios modelos', () => {
+  const FILAS2: FilaCatalogo[] = [
+    fila(31, 'Sandalia Crock Dama', 'Sandalia', 'Rosa', 24),
+    fila(32, 'Pantufla Dama Afelpada', 'Pantufla', 'Rosa', 24),
+    fila(33, 'zapatilla dobdies', 'Formal', 'Negro', 24),
+    fila(34, 'Paola', 'Formal', 'Vino', 25),
+    fila(35, 'botin Gina', 'Formal', 'Negro', 25),
+    fila(36, 'spook', 'Tennis', 'Blanco', 26),
+    fila(37, 'spook', 'Tennis', 'Negro', 27),
+  ];
+  const armar2 = () => {
+    const ids = [...new Set(FILAS2.map((f) => f.zapatoId))];
+    const zapatos = ids.map((id) => {
+      const f = FILAS2.find((x) => x.zapatoId === id)!;
+      return {
+        id,
+        nombre: f.nombre,
+        modelo: f.modelo,
+        precioPublico: 500,
+        precioRangos: [],
+      };
+    });
+    const repoZapatos: any = {
+      find: async () => zapatos,
+      findOne: async ({ where }: any) =>
+        zapatos.find((z) => z.id === where.id) ?? null,
+    };
+    const repoInv: any = {
+      find: async ({ where }: any) =>
+        FILAS2.filter((f) => f.zapatoId === where.zapatoId).map((f) => ({
+          talla: f.talla,
+          cantidad: f.cantidad,
+          color: { nombre: f.color },
+        })),
+    };
+    const catalogo: any = {
+      filas: async () => FILAS2,
+      colores: async () => ['Rosa', 'Negro', 'Vino', 'Blanco'],
+      urlFoto: (r: string) => `https://aragorn-system.com/${r}`,
+    };
+    process.env.WHATSAPP_ESPERA_MS = '0';
+    const s = new WhatsappService(
+      repoZapatos,
+      repoInv,
+      catalogo as CatalogoService,
+    );
+    s.ia = null;
+    return s;
+  };
+
+  it('«dama», «fiesta» y «vestido» no cuentan como nombre de modelo', () => {
+    const c = extraerCriterios(
+      'Ayúdame, quiero un zapato de dama como para usar en fiesta o con vestido',
+      COLORES,
+    );
+    expect(c.tipo).toBe('formal');
+  });
+
+  it('ofrece calzado de vestir con foto y NO una pantufla ni una sandalia', async () => {
+    const s = armar2();
+    const r = (await s.recibir(
+      'Ayúdame, quiero un zapato de dama como para usar en fiesta o con vestido',
+      'whatsapp:+521',
+    )) as any[];
+    expect(Array.isArray(r)).toBe(true);
+    const fotos = r
+      .filter((x) => x.tipo === 'foto')
+      .map((x) => x.texto)
+      .join('\n');
+    expect(fotos).toMatch(/zapatilla dobdies|Paola|botin Gina/);
+    expect(fotos).not.toMatch(/Pantufla|Sandalia/);
+    expect(r[r.length - 1].tipo).toBe('botones');
+    expect(r.some((x) => /calzado de vestir/.test(x.texto ?? ''))).toBe(true);
+  });
+
+  it('«tacones para una boda» también lleva a calzado de vestir', async () => {
+    const r = (await armar2().recibir(
+      'busco tacones para una boda',
+      'whatsapp:+522',
+    )) as any[];
+    expect(r.filter((x) => x.tipo === 'foto').length).toBeGreaterThan(0);
+  });
+
+  it('un nombre que sigue funcionando: «pantufla dama afelpada»', async () => {
+    const r = await armar2().recibir('pantufla dama afelpada', 'whatsapp:+523');
+    const texto =
+      typeof r === 'string' ? r : (r as any[]).map((x) => x.texto).join('\n');
+    expect(texto).toMatch(/Pantufla/);
+  });
+
+  it('varios modelos con el mismo nombre se muestran con fotos y botones', async () => {
+    const s = armar2();
+    const r = (await s.recibir('spook', 'whatsapp:+524')) as any[];
+    expect(
+      r.some((x) => /varios modelos con ese nombre/.test(x.texto ?? '')),
+    ).toBe(true);
+    expect(r.filter((x) => x.tipo === 'foto')).toHaveLength(2);
+    expect(r[r.length - 1].tipo).toBe('botones');
+    expect(r[r.length - 1].botones).toHaveLength(2);
+  });
+});
