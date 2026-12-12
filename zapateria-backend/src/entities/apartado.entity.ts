@@ -44,13 +44,17 @@ export class Apartado {
   fecha: Date;
 
   /**
-   * Fecha límite para liquidar y recoger: 30 días desde el apartado, y otros 30 desde cada
-   * abono mayor a $50. Null solo en apartados anteriores a los avisos (se rellena al arrancar).
+   * Fecha límite para liquidar y recoger: un mes de calendario desde el apartado, más 7 días
+   * si un abono lo extiende (una sola vez). Null solo en apartados anteriores a los avisos.
    */
   @Column({ type: 'timestamp', nullable: true })
   vence: Date | null;
 
-  /** Avisos de WhatsApp ya mandados para el `vence` actual (se reinicia al extenderlo). */
+  /** ¿Ya se usó la extensión de 7 días? Solo se puede una vez. */
+  @Column({ default: false })
+  extendido: boolean;
+
+  /** Avisos de WhatsApp ya mandados (al extender se marca `d7` como omitido). */
   @Column({ type: 'jsonb', default: () => "'{}'" })
   recordatorios: Recordatorios;
 

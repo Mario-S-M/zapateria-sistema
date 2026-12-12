@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { Venta } from '../entities/venta.entity';
@@ -7,9 +12,14 @@ import { Inversionista } from '../entities/inversionista.entity';
 import { Inventario } from '../entities/inventario.entity';
 import { CreateVentaDto, UpdateVentaDto } from '../dto/venta.dto';
 import { reservarStock } from '../inventario/stock.helper';
+import { CuponesService } from '../cupones/cupones.service';
+import { CuponNotificador } from '../cupones/cupon-notificador.service';
+import { Cupon } from '../entities/cupon.entity';
 
 @Injectable()
 export class VentaService {
+  private readonly logger = new Logger(VentaService.name);
+
   constructor(
     @InjectRepository(Venta)
     private ventaRepository: Repository<Venta>,
@@ -20,6 +30,8 @@ export class VentaService {
     @InjectRepository(Inventario)
     private inventarioRepository: Repository<Inventario>,
     private dataSource: DataSource,
+    private cupones: CuponesService,
+    private notificador: CuponNotificador,
   ) {}
 
   async findAll(
@@ -65,9 +77,23 @@ export class VentaService {
       0,
     );
 
+    const cupon = createVentaDto.cupon;
+    if (cupon && Math.round(cupon.monto * 100) > Math.round(total * 100)) {
+      throw new BadRequestException(
+        'El monto del cupón no puede ser mayor al total de la venta',
+      );
+    }
+    let restante: Cupon | null = null;
+
     const id = await this.dataSource.transaction(async (em) => {
       // Primero el stock: si no alcanza, se corta antes de guardar nada.
       await reservarStock(em, createVentaDto.items);
+
+      // El cupón se canjea en la misma transacción: si falla, no se guarda la venta.
+      if (cupon) {
+        const r = await this.cupones.canjear(em, cupon.codigo, cupon.monto);
+        restante = r.restante;
+      }
 
       const venta = await em.save(
         em.create(Venta, {
@@ -76,6 +102,8 @@ export class VentaService {
           inversionistaId: createVentaDto.inversionistaId,
           metodoPago: createVentaDto.metodoPago,
           montoTarjeta: createVentaDto.montoTarjeta ?? 0,
+          montoCupon: cupon ? cupon.monto : 0,
+          cuponCodigo: cupon ? cupon.codigo.trim().toUpperCase() : null,
           total,
         }),
       );
@@ -97,6 +125,16 @@ export class VentaService {
 
       return venta.id;
     });
+
+    // Saldo que sobró del cupón: se avisa por WhatsApp sin esperar ni tumbar la venta.
+    const sobrante: Cupon | null = restante;
+    if (sobrante) {
+      void Promise.resolve()
+        .then(() => this.notificador.enviarCupon(sobrante, 'saldo_restante'))
+        .catch((e: Error) =>
+          this.logger.warn(`No se pudo avisar el cupón restante: ${e.message}`),
+        );
+    }
 
     return this.findOne(id);
   }
@@ -173,7 +211,8 @@ export class VentaService {
         .addSelect('z.foto', 'zapatoFoto')
         .addSelect('TO_CHAR(v.fecha AT TIME ZONE \'UTC\', \'YYYY-MM-DD"T"HH24:MI:SS"Z"\')', 'ventaFecha')
         .addSelect('v.id', 'ventaId')
-        .addSelect('v.montoTarjeta', 'montoTarjeta');
+        .addSelect('v.montoTarjeta', 'montoTarjeta')
+        .addSelect('v.montoCupon', 'montoCupon');
 
       if (fechaInicio) {
         query = query.andWhere(`DATE(v.fecha) >= :fechaInicio`, { fechaInicio });
@@ -235,6 +274,7 @@ export class VentaService {
         if (!byFecha[fecha].ventasCard[row.ventaId]) {
           byFecha[fecha].ventasCard[row.ventaId] = {
             montoTarjeta: parseFloat(row.montoTarjeta) || 0,
+            montoCupon: parseFloat(row.montoCupon) || 0,
             items: [],
           };
         }
@@ -295,19 +335,23 @@ export class VentaService {
         // Compute payment method totals for the day
         let totalEfectivo = 0;
         let totalTarjeta = 0;
+        let totalCupon = 0;
         for (const ventaCard of Object.values(fechaData.ventasCard) as any[]) {
           const ventaTotal = ventaCard.items.reduce(
             (s: number, i: any) => s + i.subtotal,
             0,
           );
           totalTarjeta += ventaCard.montoTarjeta;
-          totalEfectivo += ventaTotal - ventaCard.montoTarjeta;
+          totalCupon += ventaCard.montoCupon;
+          totalEfectivo +=
+            ventaTotal - ventaCard.montoTarjeta - ventaCard.montoCupon;
         }
 
         fechaData.deudasTarjeta = deudasArr;
         fechaData.terminalNombre = terminalNombre;
         fechaData.totalEfectivo = totalEfectivo;
         fechaData.totalTarjeta = totalTarjeta;
+        fechaData.totalCupon = totalCupon;
       }
 
       return Object.values(byFecha).map((d: any) => ({
@@ -315,6 +359,7 @@ export class VentaService {
         totalDia: d.totalDia,
         totalEfectivo: d.totalEfectivo ?? d.totalDia,
         totalTarjeta: d.totalTarjeta ?? 0,
+        totalCupon: d.totalCupon ?? 0,
         inversionistas: Object.values(d.inversionistas),
         deudasTarjeta: d.deudasTarjeta ?? [],
         terminalNombre: d.terminalNombre ?? null,

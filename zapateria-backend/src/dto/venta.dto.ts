@@ -39,6 +39,16 @@ export class VentaItemDto {
   talla?: number;
 }
 
+export class CuponVentaDto {
+  @IsString()
+  @MinLength(1, { message: 'El código del cupón es requerido' })
+  codigo: string;
+
+  @IsNumber()
+  @Min(0.01, { message: 'El monto del cupón debe ser mayor a 0' })
+  monto: number;
+}
+
 export class CreateVentaDto {
   @IsString()
   @MinLength(1, { message: 'El folio es requerido' })
@@ -59,6 +69,11 @@ export class CreateVentaDto {
   @IsNumber()
   @Min(0)
   montoTarjeta?: number;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => CuponVentaDto)
+  cupon?: CuponVentaDto;
 
   @IsArray()
   @ValidateNested({ each: true })

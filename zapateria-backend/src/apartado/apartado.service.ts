@@ -2,9 +2,10 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { DataSource, EntityManager, ILike, Repository } from 'typeorm';
 import { reservarStock } from '../inventario/stock.helper';
 import { Apartado, EstadoApartado } from '../entities/apartado.entity';
 import { ApartadoItem } from '../entities/apartado-item.entity';
@@ -13,7 +14,9 @@ import { Venta, MetodoPago } from '../entities/venta.entity';
 import { VentaItem } from '../entities/venta-item.entity';
 import { Inventario } from '../entities/inventario.entity';
 import { CreateAbonoDto, CreateApartadoDto } from '../dto/apartado.dto';
-import { extiende, sumarDias, venceDesde, DIAS_APARTADO } from './reglas';
+import { Cupon } from '../entities/cupon.entity';
+import { CuponesService } from '../cupones/cupones.service';
+import { EXTENSION_DIAS, extiende, sumarDias, venceDesde } from './reglas';
 
 const RELATIONS = [
   'inversionista',
@@ -32,11 +35,25 @@ export class ApartadoService {
     @InjectRepository(Apartado)
     private apartadoRepository: Repository<Apartado>,
     private dataSource: DataSource,
+    @Optional() private readonly cupones?: CuponesService,
   ) {}
 
-  async findAll(estado?: EstadoApartado, page = 1, limit = 12) {
+  async findAll(estado?: EstadoApartado, page = 1, limit = 12, q?: string) {
+    // Buscador: folio, nombre del cliente o teléfono (por dígitos).
+    const base = estado ? { estado } : {};
+    const texto = (q ?? '').trim();
+    const digitos = texto.replace(/\D/g, '');
+    const where = texto
+      ? [
+          { ...base, folio: ILike(`%${texto}%`) },
+          { ...base, clienteNombre: ILike(`%${texto}%`) },
+          ...(digitos.length >= 3
+            ? [{ ...base, clienteTelefono: ILike(`%${digitos}%`) }]
+            : []),
+        ]
+      : base;
     const [data, total] = await this.apartadoRepository.findAndCount({
-      where: estado ? { estado } : {},
+      where,
       relations: RELATIONS,
       order: { fecha: 'DESC', abonos: { fecha: 'ASC' } },
       skip: (page - 1) * limit,
@@ -64,7 +81,10 @@ export class ApartadoService {
     const total = round2(
       dto.items.reduce((s, i) => s + i.precioUnitario * i.cantidad, 0),
     );
-    if (dto.abonoInicial && round2(dto.abonoInicial.monto) > total) {
+    if (!dto.abonoInicial || !(dto.abonoInicial.monto >= 0.01)) {
+      throw new BadRequestException('El abono inicial es obligatorio');
+    }
+    if (round2(dto.abonoInicial.monto) > total) {
       throw new BadRequestException('El abono no puede ser mayor al total');
     }
 
@@ -96,11 +116,9 @@ export class ApartadoService {
         ),
       );
 
-      if (dto.abonoInicial) {
-        await em.save(
-          em.create(Abono, { apartadoId: apartado.id, ...dto.abonoInicial }),
-        );
-      }
+      await em.save(
+        em.create(Abono, { apartadoId: apartado.id, ...dto.abonoInicial }),
+      );
 
       // Bloquea, valida y descuenta el stock; si no alcanza, se cancela todo el apartado.
       await reservarStock(em, dto.items);
@@ -120,13 +138,15 @@ export class ApartadoService {
         );
       }
       await em.save(em.create(Abono, { apartadoId: id, ...dto }));
-      // Un abono mayor a $50 da otros 30 días desde hoy (nunca acorta el plazo) y los avisos
-      // de WhatsApp vuelven a empezar para la nueva fecha.
-      if (extiende(dto.monto)) {
-        const nuevo = sumarDias(new Date(), DIAS_APARTADO);
-        const vence =
-          apartado.vence && apartado.vence > nuevo ? apartado.vence : nuevo;
-        await em.update(Apartado, id, { vence, recordatorios: {} });
+      // Un abono de al menos el 50 % del saldo previo extiende el apartado una semana (una sola
+      // vez), contada desde el vencimiento original; el aviso de 1 semana ya no tiene sentido.
+      if (extiende(dto.monto, saldo, apartado.extendido)) {
+        const base = apartado.vence ?? new Date();
+        await em.update(Apartado, id, {
+          vence: sumarDias(base, EXTENSION_DIAS),
+          extendido: true,
+          recordatorios: { d7: 'omitido' },
+        });
       }
     });
     return this.findOne(id);
@@ -209,6 +229,51 @@ export class ApartadoService {
       await em.update(Apartado, id, { estado: EstadoApartado.CANCELADO });
     });
     return this.findOne(id);
+  }
+
+  /**
+   * Cancela un apartado vencido: regresa el calzado y deja TODO lo abonado en un cupón, en UNA
+   * sola transacción (si no se puede emitir el cupón, el apartado sigue activo y se reintenta).
+   */
+  async cancelarPorVencimiento(
+    id: string,
+  ): Promise<{ apartado: Apartado; cupon: Cupon | null }> {
+    let cupon: Cupon | null = null;
+    await this.dataSource.transaction(async (em) => {
+      const apartado = await this.bloquear(em, id, ['items', 'abonos']);
+      this.exigirActivo(apartado);
+      for (const i of apartado.items) {
+        await this.ajustarInventario(
+          em,
+          {
+            zapatoId: i.zapatoId ?? undefined,
+            colorId: i.colorId ?? undefined,
+            talla: i.talla ?? undefined,
+          },
+          i.cantidad,
+        );
+      }
+      await em.update(Apartado, id, { estado: EstadoApartado.CANCELADO });
+      const abonado = round2(
+        (apartado.abonos ?? []).reduce((s, x) => s + x.monto, 0),
+      );
+      if (abonado > 0) {
+        if (!this.cupones)
+          throw new Error('El módulo de cupones no está listo');
+        cupon = await this.cupones.emitir(
+          {
+            clienteNombre: apartado.clienteNombre,
+            clienteTelefono: (apartado.clienteTelefono ?? '')
+              .replace(/\D/g, '')
+              .slice(-10),
+            monto: abonado,
+            apartadoId: id,
+          },
+          em,
+        );
+      }
+    });
+    return { apartado: await this.findOne(id), cupon };
   }
 
   /** Bloquea la fila (FOR UPDATE no admite joins) y luego carga relaciones. */

@@ -15,9 +15,13 @@ import {
   BOTON_COMO_ABONAR,
   COMO_ABONAR,
   pideApartado,
+  pideCupon,
   SIN_APARTADO,
+  SIN_CUPON,
   textoApartados,
+  textoCupones,
 } from './apartado.bot';
+import { CuponesService } from '../cupones/cupones.service';
 import { TipoEntrega, ZonaEntrega } from '../entities/pedido.entity';
 import { PedidoService } from '../pedido/pedido.service';
 import { armarFicha, precioParaTalla } from '../publicacion/ficha';
@@ -174,7 +178,17 @@ export class WhatsappService {
     @Optional()
     @InjectRepository(Apartado)
     private readonly apartados?: Repository<Apartado>,
+    @Optional() private readonly cupones?: CuponesService,
   ) {}
+
+  /** Cupones activos del número que escribe. */
+  private async respuestaCupones(remitente: string): Promise<string> {
+    if (!this.cupones || !remitente) return SIN_CUPON;
+    const activos = await this.cupones.listarActivosPorTelefono(
+      diezDigitos(remitente),
+    );
+    return activos.length ? textoCupones(activos) : SIN_CUPON;
+  }
 
   /** Apartados activos del número que escribe (se busca por sus últimos 10 dígitos). */
   private async respuestaApartado(
@@ -489,6 +503,7 @@ export class WhatsappService {
     if (!texto) return AYUDA;
     const clave = this.claveDe(remitente);
     if (pideApartado(texto)) return this.respuestaApartado(remitente);
+    if (pideCupon(texto)) return this.respuestaCupones(remitente);
     // La dirección solo se da cuando el cliente la pide.
     const direccion = pideUbicacion(texto) ? UBICACION : '';
     const con = (r: Respuesta): Respuesta => {

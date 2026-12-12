@@ -3,6 +3,7 @@ import {
   IsNumber,
   IsArray,
   IsOptional,
+  IsDefined,
   IsEnum,
   IsNotEmpty,
   Matches,
@@ -60,8 +61,8 @@ export class CreateApartadoDto {
   @ArrayMinSize(1, { message: 'Debe haber al menos un item en el apartado' })
   items: VentaItemDto[];
 
-  @IsOptional()
+  @IsDefined({ message: 'El abono inicial es obligatorio' })
   @ValidateNested()
   @Type(() => CreateAbonoDto)
-  abonoInicial?: CreateAbonoDto;
+  abonoInicial: CreateAbonoDto;
 }
