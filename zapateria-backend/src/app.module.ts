@@ -46,6 +46,8 @@ import { FotoWa } from './entities/foto-wa.entity';
 import { EnviosModule } from './correo/envios.module';
 import { AuthModule } from './auth/auth.module';
 import { MovimientosModule } from './movimientos/movimientos.module';
+import { Cupon } from './entities/cupon.entity';
+import { CuponesModule } from './cupones/cupones.module';
 import { PublicacionModule } from './publicacion/publicacion.module';
 
 @Module({
@@ -88,6 +90,7 @@ import { PublicacionModule } from './publicacion/publicacion.module';
         ConversacionWa,
         MensajeWa,
         FotoWa,
+        Cupon,
       ],
       synchronize: true,
       retryAttempts: 3,
@@ -116,6 +119,7 @@ import { PublicacionModule } from './publicacion/publicacion.module';
     MovimientosModule,
     AuthModule,
     EnviosModule,
+    CuponesModule,
   ],
   controllers: [AppController],
   providers: [AppService],

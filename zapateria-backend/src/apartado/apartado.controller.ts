@@ -12,11 +12,13 @@ export class ApartadoController {
     @Query('estado') estado?: EstadoApartado,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
+    @Query('q') q?: string,
   ) {
     return this.apartadoService.findAll(
       estado,
       page ? parseInt(page, 10) : undefined,
       limit ? parseInt(limit, 10) : undefined,
+      q,
     );
   }
 

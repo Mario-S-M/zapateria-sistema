@@ -3,10 +3,100 @@ import { Logger } from '@nestjs/common';
 const URL_CONTENIDO = 'https://content.twilio.com/v1/Content';
 const MAX_BOTONES = 3;
 
-export const PLANTILLA_RECORDATORIO = 'zap_recordatorio_apartado_v1';
-/** Variables: 1 = nombre, 2 = folio, 3 = fecha de vencimiento, 4 = saldo pendiente. */
-export const TEXTO_RECORDATORIO =
-  'Hola {{1}}, te recordamos que tu apartado {{2}} en Zapatería La Prodigiosa vence el {{3}}. Saldo pendiente: ${{4}}. Pasa a liquidarlo y recogerlo, o abona más de $50 para extenderlo 30 días más. Plan de Ayala 700, Centro, Morelia.';
+export const PLANTILLA_AVISO_SEMANA = 'zap_aviso_semana_v1';
+export const PLANTILLA_AVISO_HOY = 'zap_aviso_vence_hoy_v1';
+export const PLANTILLA_CUPON = 'zap_cupon_v1';
+export const PLANTILLA_CUPON_RESTANTE = 'zap_cupon_restante_v1';
+
+/** Base pública de las imágenes de los QR; la plantilla de cupón lleva solo el nombre del archivo. */
+export const BASE_QR = `${(process.env.PUBLIC_API_URL || 'https://api.aragorn-system.com').replace(/\/+$/, '')}/uploads/cupones/`;
+
+/**
+ * Avisos de apartado. Variables: 1 = nombre, 2 = folio, 3 = fecha de vencimiento,
+ * 4 = total abonado, 5 = abonos en una línea, 6 = saldo, 7 = frase de cuánto abonar para
+ * extender (o que ya no puede extenderse). Sin saltos de línea dentro de las variables.
+ */
+export const TEXTO_AVISO_SEMANA =
+  'Hola {{1}}, tu apartado {{2}} en Zapatería La Prodigiosa vence en una semana, el {{3}}. Llevas abonado ${{4}}: {{5}}. Saldo pendiente: ${{6}}. {{7}} Si no se liquida a tiempo, el apartado se cancela y lo abonado queda en un cupón de 6 meses. Plan de Ayala 700, Centro, Morelia.';
+export const TEXTO_AVISO_HOY =
+  'Hola {{1}}, tu apartado {{2}} en Zapatería La Prodigiosa vence hoy, {{3}}. Llevas abonado ${{4}}: {{5}}. Saldo pendiente: ${{6}}. {{7}} Si no se liquida hoy, el apartado se cancela y lo abonado queda en un cupón de 6 meses que te mandamos por aquí. Plan de Ayala 700, Centro, Morelia.';
+
+/**
+ * Cupones (con la imagen del QR). Variables: 1 = nombre, 2 = monto, 3 = vigencia, 4 = código,
+ * 5 = nombre del archivo del QR (va dentro de la dirección de la imagen).
+ */
+export const TEXTO_CUPON =
+  'Hola {{1}}, tu apartado en Zapatería La Prodigiosa venció y se canceló. Lo que abonaste quedó en un cupón de ${{2}}, válido hasta el {{3}}. Preséntalo en la tienda con este código QR ({{4}}). Quien lo presente puede usarlo. Plan de Ayala 700, Centro, Morelia.';
+export const TEXTO_CUPON_RESTANTE =
+  'Hola {{1}}, gracias por tu compra en Zapatería La Prodigiosa. Te quedó un saldo a favor de ${{2}} en un cupón válido hasta el {{3}}. Preséntalo en la tienda con este código QR ({{4}}). Quien lo presente puede usarlo. Plan de Ayala 700, Centro, Morelia.';
+
+export interface DefinicionPlantilla {
+  nombre: string;
+  /** Valores de ejemplo: Meta los usa para revisar la plantilla. */
+  variables: Record<string, string>;
+  /** Contenido de Twilio (`types`). */
+  types: Record<string, unknown>;
+}
+
+const EJEMPLO_AVISO: Record<string, string> = {
+  '1': 'María',
+  '2': 'AP-000123',
+  '3': '12 de enero de 2027',
+  '4': '50.00',
+  '5': '1) 12/12/26 13:06 $50.00',
+  '6': '240.00',
+  '7': 'Si abonas $120.00 o más, se extiende 1 semana (solo se puede una vez).',
+};
+const EJEMPLO_CUPON: Record<string, string> = {
+  '1': 'María',
+  '2': '50.00',
+  '3': '12 de junio de 2027',
+  '4': 'CUP-7K2M9XQ4TD8R',
+  '5': 'CUP-7K2M9XQ4TD8R.png',
+};
+const BOTONES_AVISO = [
+  { title: 'Ver mi apartado', id: 'apartado:ver' },
+  { title: '¿Cómo abono?', id: 'apartado:abonar' },
+];
+
+/** Las 4 plantillas del módulo de apartados y cupones. */
+export const DEFINICIONES: DefinicionPlantilla[] = [
+  {
+    nombre: PLANTILLA_AVISO_SEMANA,
+    variables: EJEMPLO_AVISO,
+    types: {
+      'twilio/quick-reply': {
+        body: TEXTO_AVISO_SEMANA,
+        actions: BOTONES_AVISO,
+      },
+    },
+  },
+  {
+    nombre: PLANTILLA_AVISO_HOY,
+    variables: EJEMPLO_AVISO,
+    types: {
+      'twilio/quick-reply': { body: TEXTO_AVISO_HOY, actions: BOTONES_AVISO },
+    },
+  },
+  {
+    nombre: PLANTILLA_CUPON,
+    variables: EJEMPLO_CUPON,
+    // Imagen + texto: `twilio/media` lleva `body` y la lista `media` (la dirección admite variables).
+    types: {
+      'twilio/media': { body: TEXTO_CUPON, media: [`${BASE_QR}{{5}}`] },
+    },
+  },
+  {
+    nombre: PLANTILLA_CUPON_RESTANTE,
+    variables: EJEMPLO_CUPON,
+    types: {
+      'twilio/media': {
+        body: TEXTO_CUPON_RESTANTE,
+        media: [`${BASE_QR}{{5}}`],
+      },
+    },
+  },
+];
 
 /**
  * Plantillas de botones de respuesta rápida (1 a 3 botones) en Twilio. Se buscan por nombre y,
@@ -69,21 +159,18 @@ export class Plantillas {
     return hallada ?? this.crear(nombre, n, accountSid, token);
   }
 
-  // ── Recordatorio de apartado (plantilla que Meta debe aprobar) ──────────────
+  // ── Plantillas de apartados y cupones (Meta debe aprobarlas) ───────────────
 
   /**
-   * Crea (si no existe) la plantilla del recordatorio y devuelve su SID. Crearla NO la manda a
-   * Meta: eso lo hace `enviarAAprobacion`, a propósito y una sola vez.
+   * Crea (si no existe) la plantilla y devuelve su SID. Crearla NO la manda a Meta: eso lo
+   * hace `enviarAAprobacion`, solo cuando el dueño lo pide.
    */
-  async recordatorioApartado(
+  async asegurar(
+    def: DefinicionPlantilla,
     accountSid: string,
     token: string,
   ): Promise<string> {
-    const existente = await this.buscar(
-      PLANTILLA_RECORDATORIO,
-      accountSid,
-      token,
-    );
+    const existente = await this.buscar(def.nombre, accountSid, token);
     if (existente) return existente;
     const res = await fetch(URL_CONTENIDO, {
       method: 'POST',
@@ -92,24 +179,10 @@ export class Plantillas {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        friendly_name: PLANTILLA_RECORDATORIO,
+        friendly_name: def.nombre,
         language: 'es',
-        // Valores de ejemplo: Meta los usa para revisar la plantilla.
-        variables: {
-          '1': 'María',
-          '2': 'AP-000123',
-          '3': '11 de enero de 2027',
-          '4': '830.00',
-        },
-        types: {
-          'twilio/quick-reply': {
-            body: TEXTO_RECORDATORIO,
-            actions: [
-              { title: 'Ver mi apartado', id: 'apartado:ver' },
-              { title: '¿Cómo abono?', id: 'apartado:abonar' },
-            ],
-          },
-        },
+        variables: def.variables,
+        types: def.types,
       }),
       signal: AbortSignal.timeout(15000),
     });
@@ -120,9 +193,27 @@ export class Plantillas {
     return json.sid;
   }
 
+  /** SID de la plantilla solo si Meta ya la aprobó; si no, lanza el motivo. */
+  async sidAprobada(
+    nombre: string,
+    accountSid: string,
+    token: string,
+  ): Promise<string> {
+    const sid = await this.buscar(nombre, accountSid, token);
+    if (!sid) throw new Error(`La plantilla ${nombre} no está creada`);
+    const { estado } = await this.estadoAprobacion(sid, accountSid, token);
+    if (estado !== 'approved') {
+      throw new Error(
+        `La plantilla ${nombre} aún no está aprobada por Meta (${estado})`,
+      );
+    }
+    return sid;
+  }
+
   /** Manda la plantilla a revisión de Meta (categoría de utilidad: aviso sobre un trámite). */
   async enviarAAprobacion(
     sid: string,
+    nombre: string,
     accountSid: string,
     token: string,
   ): Promise<void> {
@@ -134,10 +225,7 @@ export class Plantillas {
           Authorization: this.auth(accountSid, token),
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          name: PLANTILLA_RECORDATORIO,
-          category: 'UTILITY',
-        }),
+        body: JSON.stringify({ name: nombre, category: 'UTILITY' }),
         signal: AbortSignal.timeout(15000),
       },
     );

@@ -3,28 +3,28 @@ import { SoloDueno } from '../auth/decoradores';
 import { Etapa } from './reglas';
 import { RecordatoriosService } from './recordatorios.service';
 
-const ETAPAS: Etapa[] = ['d15', 'd7', 'hoy'];
+const ETAPAS: Etapa[] = ['d7', 'hoy'];
 
-/** Plantilla del aviso de vencimiento y prueba de envío. Solo el dueño. */
+/** Plantillas de avisos y cupones y prueba de envío. Solo el dueño. */
 @Controller('recordatorios-apartado')
 export class RecordatoriosController {
   constructor(private readonly recordatorios: RecordatoriosService) {}
 
-  /** Estado de la plantilla ante Meta. */
+  /** Estado ante Meta de las 4 plantillas (avisos y cupones). */
   @SoloDueno()
-  @Get('plantilla')
+  @Get('plantillas')
   estado() {
-    return this.recordatorios.estadoPlantilla();
+    return this.recordatorios.estadoPlantillas();
   }
 
-  /** Crea la plantilla y la manda a revisión de Meta. */
+  /** Crea las 4 plantillas y las manda a revisión de Meta. */
   @SoloDueno()
-  @Post('plantilla')
+  @Post('plantillas')
   enviarAAprobacion() {
-    return this.recordatorios.enviarPlantillaAAprobacion();
+    return this.recordatorios.enviarPlantillasAAprobacion();
   }
 
-  /** Manda ya el aviso de una etapa (d15, d7 u hoy) de un apartado, para probar. */
+  /** Manda ya el aviso de una etapa (d7 u hoy) de un apartado, para probar. */
   @SoloDueno()
   @Post(':id/probar')
   probar(@Param('id') id: string, @Body('etapa') etapa: string) {

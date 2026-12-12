@@ -54,6 +54,13 @@ export class Venta {
   @Column('decimal', { precision: 10, scale: 2, default: 0 })
   montoTarjeta: number;
 
+  /** Parte del pago cubierta con un cupón (no es efectivo ni tarjeta). */
+  @Column('decimal', { precision: 10, scale: 2, default: 0 })
+  montoCupon: number;
+
+  @Column({ type: 'varchar', nullable: true })
+  cuponCodigo: string | null;
+
   @Column({ nullable: true })
   inversionistaId: string;
 
