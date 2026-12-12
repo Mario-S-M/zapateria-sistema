@@ -13,6 +13,7 @@ import { Venta, MetodoPago } from '../entities/venta.entity';
 import { VentaItem } from '../entities/venta-item.entity';
 import { Inventario } from '../entities/inventario.entity';
 import { CreateAbonoDto, CreateApartadoDto } from '../dto/apartado.dto';
+import { extiende, sumarDias, venceDesde, DIAS_APARTADO } from './reglas';
 
 const RELATIONS = [
   'inversionista',
@@ -72,7 +73,8 @@ export class ApartadoService {
         em.create(Apartado, {
           folio: dto.folio,
           clienteNombre: dto.clienteNombre,
-          clienteTelefono: dto.clienteTelefono ?? null,
+          clienteTelefono: dto.clienteTelefono,
+          vence: venceDesde(new Date()),
           tipoPrecio: dto.tipoPrecio,
           inversionistaId: dto.inversionistaId ?? null,
           total,
@@ -118,6 +120,14 @@ export class ApartadoService {
         );
       }
       await em.save(em.create(Abono, { apartadoId: id, ...dto }));
+      // Un abono mayor a $50 da otros 30 días desde hoy (nunca acorta el plazo) y los avisos
+      // de WhatsApp vuelven a empezar para la nueva fecha.
+      if (extiende(dto.monto)) {
+        const nuevo = sumarDias(new Date(), DIAS_APARTADO);
+        const vence =
+          apartado.vence && apartado.vence > nuevo ? apartado.vence : nuevo;
+        await em.update(Apartado, id, { vence, recordatorios: {} });
+      }
     });
     return this.findOne(id);
   }

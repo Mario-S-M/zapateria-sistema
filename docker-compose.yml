@@ -57,6 +57,11 @@ services:
       # Bot de WhatsApp (Twilio): el webhook valida la firma con este token
       TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
       TWILIO_WEBHOOK_URL: ${TWILIO_WEBHOOK_URL:-}
+      # Aviso de vencimiento de apartados (15 días, 1 semana y el día). La cuenta y el número se
+      # toman del último chat si no se ponen aquí. Requiere la plantilla aprobada por Meta.
+      RECORDATORIOS_APARTADO: ${RECORDATORIOS_APARTADO:-false}
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_WHATSAPP_FROM: ${TWILIO_WHATSAPP_FROM:-}
       # IA que redacta las respuestas del bot con los datos del inventario (OpenAI)
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5-nano}

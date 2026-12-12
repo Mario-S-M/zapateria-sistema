@@ -24,6 +24,8 @@ const numeric = {
   from: (v: string | null) => (v == null ? v : parseFloat(v)),
 };
 
+import type { Recordatorios } from '../apartado/reglas';
+
 @Entity('apartados')
 export class Apartado {
   @PrimaryGeneratedColumn('uuid')
@@ -40,6 +42,17 @@ export class Apartado {
 
   @Column({ type: 'timestamp', default: () => 'CURRENT_TIMESTAMP' })
   fecha: Date;
+
+  /**
+   * Fecha límite para liquidar y recoger: 30 días desde el apartado, y otros 30 desde cada
+   * abono mayor a $50. Null solo en apartados anteriores a los avisos (se rellena al arrancar).
+   */
+  @Column({ type: 'timestamp', nullable: true })
+  vence: Date | null;
+
+  /** Avisos de WhatsApp ya mandados para el `vence` actual (se reinicia al extenderlo). */
+  @Column({ type: 'jsonb', default: () => "'{}'" })
+  recordatorios: Recordatorios;
 
   @Column('decimal', { precision: 10, scale: 2, transformer: numeric })
   total: number;
