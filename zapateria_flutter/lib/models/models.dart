@@ -321,6 +321,9 @@ class ZapatoModel {
     return haySiguiente ? abajo : null;
   }
 
+  /// Rango de precio al que pertenece [talla] (null si no hay rangos o cae fuera de ellos).
+  PrecioRangoModel? rangoParaTalla(double talla) => _rangoPara(talla);
+
   /// Fin efectivo de un rango: si termina en talla entera incluye su media ("18-21" cubre 21.5).
   double _finEfectivo(PrecioRangoModel r) =>
       r.medidaFin == r.medidaFin.floorToDouble() ? r.medidaFin + 0.5 : r.medidaFin;
@@ -1007,6 +1010,9 @@ class ApartadoModel {
   final List<ApartadoItemModel> items;
   final List<AbonoModel> abonos;
 
+  /// Fecha límite para liquidar y recoger (null en apartados anteriores al aviso por WhatsApp).
+  final DateTime? vence;
+
   ApartadoModel({
     required this.id,
     required this.folio,
@@ -1020,6 +1026,7 @@ class ApartadoModel {
     this.inversionista,
     required this.items,
     required this.abonos,
+    this.vence,
   });
 
   factory ApartadoModel.fromJson(Map<String, dynamic> json) {
@@ -1053,6 +1060,7 @@ class ApartadoModel {
       clienteNombre: json['clienteNombre'] as String,
       clienteTelefono: json['clienteTelefono'] as String?,
       fecha: DateTime.parse(json['fecha'] as String),
+      vence: json['vence'] == null ? null : DateTime.parse(json['vence'] as String),
       total: double.parse(json['total'].toString()),
       tipoPrecio: tipoPrecio,
       estado: estado,

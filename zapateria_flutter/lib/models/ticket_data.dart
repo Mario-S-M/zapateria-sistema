@@ -44,6 +44,9 @@ class TicketData {
   final List<TicketAbono>? abonos;
   final double? saldo;
 
+  /// Fecha límite del apartado (solo apartados).
+  final DateTime? vence;
+
   bool get esApartado => abonos != null;
 
   const TicketData({
@@ -61,6 +64,7 @@ class TicketData {
     this.clienteTelefono,
     this.abonos,
     this.saldo,
+    this.vence,
   });
 
   TicketData copyWith({String? clienteNombre}) => TicketData(
@@ -78,5 +82,6 @@ class TicketData {
         clienteTelefono: clienteTelefono,
         abonos: abonos,
         saldo: saldo,
+        vence: vence,
       );
 }

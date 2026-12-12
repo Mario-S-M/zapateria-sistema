@@ -46,6 +46,7 @@ TicketData ticketFromApartado(ApartadoModel a) {
             ))
         .toList(),
     saldo: a.saldo,
+    vence: a.vence?.toLocal(),
   );
 }
 

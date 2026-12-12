@@ -1,11 +1,11 @@
 {
-    "name": "zapateria_flutter",
-    "short_name": "zapateria_flutter",
+    "name": "Zapatería La Prodigiosa",
+    "short_name": "La Prodigiosa",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#FDFCEE",
+    "theme_color": "#F28C28",
+    "description": "Sistema de punto de venta de Zapatería La Prodigiosa.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

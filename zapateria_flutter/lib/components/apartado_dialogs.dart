@@ -104,7 +104,7 @@ class _ApartadoFormState extends State<_ApartadoForm> {
         context,
         NuevoApartadoData(
           clienteNombre: _nombre.text.trim(),
-          clienteTelefono: tel.isEmpty ? null : tel,
+          clienteTelefono: tel,
           abono: _montoValue,
           metodo: _metodo,
         ),
@@ -147,10 +147,11 @@ class _ApartadoFormState extends State<_ApartadoForm> {
                 keyboardType: TextInputType.phone,
                 inputFormatters: [TelefonoInputFormatter()],
                 decoration: const InputDecoration(
-                  labelText: 'Teléfono (opcional)',
-                  hintText: '55-12-34-56-78',
+                  labelText: 'WhatsApp del cliente *',
+                  hintText: '44-31-23-45-67',
+                  helperText: 'Le avisamos por WhatsApp antes de que venza su apartado',
                 ),
-                validator: validateTelefono,
+                validator: validateTelefonoObligatorio,
               ),
               const SizedBox(height: 12),
             ],

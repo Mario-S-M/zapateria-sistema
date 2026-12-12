@@ -12,6 +12,7 @@ import 'package:zapateria_flutter/models/ticket_data.dart';
 import 'package:zapateria_flutter/utils/price_utils.dart';
 import 'esc_pos.dart';
 import 'etiqueta_bytes.dart';
+import 'ticket_render.dart';
 import 'web_print_service.dart' if (dart.library.io) 'web_print_service_stub.dart';
 import 'package:zapateria_flutter/utils/phone_utils.dart';
 
@@ -19,7 +20,7 @@ import 'package:zapateria_flutter/utils/phone_utils.dart';
 class PrintJob {
   final String titulo;
   final String exito;
-  final List<int> Function() bytes;
+  final Future<List<int>> Function() bytes;
   const PrintJob({required this.titulo, required this.exito, required this.bytes});
 }
 
@@ -46,7 +47,7 @@ class TicketPrintService {
   static Future<void> showPrinterPicker(
       BuildContext context, TicketData ticket) async {
     if (kIsWeb) {
-      WebPrintService.printTicketWeb(ticket);
+      await WebPrintService.printTicketWeb(ticket);
       return;
     }
     await _mostrar(context, _jobTicket(ticket));
@@ -55,7 +56,7 @@ class TicketPrintService {
   static PrintJob _jobTicket(TicketData ticket) => PrintJob(
         titulo: 'Imprimir ticket',
         exito: 'Ticket impreso correctamente',
-        bytes: () => _buildBytes(ticket),
+        bytes: () => _bytesTicket(ticket),
       );
 
   /// Imprime [copias] etiquetas del calzado (producto, modelo y código de barras), sin precio.
@@ -75,7 +76,7 @@ class TicketPrintService {
     final job = PrintJob(
       titulo: copias == 1 ? 'Imprimir etiqueta' : 'Imprimir $copias etiquetas',
       exito: copias == 1 ? 'Etiqueta impresa correctamente' : '$copias etiquetas impresas',
-      bytes: () => EtiquetaBytes.build(
+      bytes: () async => EtiquetaBytes.build(
           nombre: nombre, modelo: modelo, codigo: codigo, copias: copias),
     );
     await _mostrar(context, job, directo: true);
@@ -231,6 +232,30 @@ class TicketPrintService {
     return false;
   }
 
+  /// Ticket como imagen (logo + fondo de papel picado). El apartado saca dos: copia del
+  /// cliente y copia del negocio, con corte entre ellas. Si el dibujo falla, imprime el
+  /// ticket de solo texto de siempre.
+  static Future<List<int>> _bytesTicket(TicketData ticket) async {
+    try {
+      final copias = ticket.esApartado
+          ? [TicketCopia.cliente, TicketCopia.negocio]
+          : [TicketCopia.cliente];
+      final buf = <int>[];
+      for (final c in copias) {
+        final bmp = await TicketRender.dibujar(ticket, copia: c);
+        buf
+          ..addAll(EscPos.init80())
+          ..addAll(EscPos.setAlign(EscPos.alignLeft))
+          ..addAll(EscPos.rasterImage(bmp.bits, bmp.width, bmp.height))
+          ..addAll(EscPos.feed(4))
+          ..addAll(EscPos.cut());
+      }
+      return buf;
+    } catch (_) {
+      return _buildBytes(ticket);
+    }
+  }
+
   static List<int> _buildBytes(TicketData ticket) {
     final buf = <int>[];
     final dateStr =
@@ -254,6 +279,7 @@ class TicketPrintService {
     addLine(kBusinessAddr1, align: EscPos.alignCenter);
     addLine(kBusinessAddr2, align: EscPos.alignCenter);
     addLine('RFC: $kBusinessRFC', align: EscPos.alignCenter);
+    addLine('WhatsApp: $kBusinessWhatsApp', align: EscPos.alignCenter);
     addLine(sep, align: EscPos.alignCenter);
 
     // Folio + Fecha
@@ -350,11 +376,11 @@ class TicketPrintService {
 
     // Garantía
     addLine(sep, align: EscPos.alignCenter);
-    for (final line in kTicketPolicy) {
+    for (final line in (ticket.esApartado ? kApartadoPolicy : kTicketPolicy)) {
       addLine(line, align: EscPos.alignCenter);
     }
     addLine(sep, align: EscPos.alignCenter);
-    addLine('  Gracias por su compra!  ',
+    addLine(ticket.esApartado ? '  Gracias por su preferencia!  ' : '  Gracias por su compra!  ',
         align: EscPos.alignCenter, bold: true);
     addLine(sep, align: EscPos.alignCenter);
     addLine('* No es comprobante fiscal', align: EscPos.alignCenter);
@@ -372,12 +398,14 @@ class TicketPrintService {
     final connection =
         await BluetoothConnection.toAddress(device.address);
     try {
-      final bytes = Uint8List.fromList(job.bytes());
+      final bytes = Uint8List.fromList(await job.bytes());
       connection.output.add(bytes);
+      // Un ticket con imagen pesa decenas de KB: espera a que salga todo antes de cerrar.
       await connection.output.allSent.timeout(
-        const Duration(seconds: 2),
+        Duration(seconds: 10 + bytes.length ~/ 8000),
         onTimeout: () {},
       );
+      if (bytes.length > 20000) await Future<void>.delayed(const Duration(seconds: 2));
     } finally {
       try {
         await connection.close().timeout(const Duration(seconds: 2));

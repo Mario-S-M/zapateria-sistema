@@ -84,11 +84,19 @@ class _LoginScreenState extends State<LoginScreen> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Icon(Icons.lock_outline, size: 40, color: theme.colorScheme.primary),
-                        const SizedBox(height: 12),
-                        Text(kBusinessName,
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+                        Image.asset(
+                          kLogoColorAsset,
+                          height: 130,
+                          fit: BoxFit.contain,
+                          semanticLabel: kBusinessName,
+                          errorBuilder: (_, __, ___) => Column(children: [
+                            Icon(Icons.lock_outline, size: 40, color: theme.colorScheme.primary),
+                            const SizedBox(height: 12),
+                            Text(kBusinessName,
+                                textAlign: TextAlign.center,
+                                style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+                          ]),
+                        ),
                         const SizedBox(height: 24),
                         if (_desafio == null) ...[
                           TextFormField(

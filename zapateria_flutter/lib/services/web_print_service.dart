@@ -1,9 +1,11 @@
+import 'dart:convert' show base64Encode;
 import 'dart:js_interop';
 import 'package:barcode_widget/barcode_widget.dart' show Barcode;
 import 'package:intl/intl.dart';
 import 'package:zapateria_flutter/config/business_config.dart';
 import 'package:zapateria_flutter/models/ticket_data.dart';
 import 'package:zapateria_flutter/services/etiqueta_bytes.dart';
+import 'package:zapateria_flutter/services/ticket_render.dart';
 import 'package:zapateria_flutter/utils/price_utils.dart';
 import 'package:zapateria_flutter/utils/phone_utils.dart';
 
@@ -11,8 +13,44 @@ import 'package:zapateria_flutter/utils/phone_utils.dart';
 external void _flutterPrintTicket(String htmlContent);
 
 class WebPrintService {
-  static void printTicketWeb(TicketData ticket) {
-    _flutterPrintTicket(_buildFullHtml(ticket));
+  /// Imprime el ticket como imagen (la misma que sale por Bluetooth). El apartado saca dos
+  /// páginas: copia del cliente y copia del negocio. Si el dibujo falla, imprime solo texto.
+  static Future<void> printTicketWeb(TicketData ticket) async {
+    try {
+      final copias = ticket.esApartado
+          ? [TicketCopia.cliente, TicketCopia.negocio]
+          : [TicketCopia.cliente];
+      final imagenes = <String>[];
+      for (final c in copias) {
+        final png = await (await TicketRender.dibujar(ticket, copia: c)).toPng();
+        imagenes.add('data:image/png;base64,${base64Encode(png)}');
+      }
+      _flutterPrintTicket(_buildImagenesHtml(imagenes));
+    } catch (_) {
+      _flutterPrintTicket(_buildFullHtml(ticket));
+    }
+  }
+
+  static String _buildImagenesHtml(List<String> imagenes) {
+    final sb = StringBuffer('''<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<style>
+  @page { size: 80mm auto; margin: 0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 0; width: 80mm; }
+  img { display: block; width: 80mm; height: auto; image-rendering: pixelated; page-break-after: always; }
+  img:last-child { page-break-after: auto; }
+</style>
+</head>
+<body>
+''');
+    for (final src in imagenes) {
+      sb.write('<img src="$src">\n');
+    }
+    sb.write('</body></html>');
+    return sb.toString();
   }
 
   /// Etiquetas de un calzado (producto · modelo y código de barras, sin precio) para la
@@ -101,6 +139,7 @@ class WebPrintService {
     sb.write('<p class="center">${_e(kBusinessAddr1)}</p>\n');
     sb.write('<p class="center">${_e(kBusinessAddr2)}</p>\n');
     sb.write('<p class="center">RFC: ${_e(kBusinessRFC)}</p>\n');
+    sb.write('<p class="center">WhatsApp: ${_e(kBusinessWhatsApp)}</p>\n');
     sb.write('<hr>\n');
 
     // Folio + fecha
@@ -202,7 +241,7 @@ class WebPrintService {
 
     // Policy
     sb.write('<hr>\n');
-    for (final line in kTicketPolicy) {
+    for (final line in (ticket.esApartado ? kApartadoPolicy : kTicketPolicy)) {
       sb.write('<p class="center small">${_e(line)}</p>\n');
     }
     sb.write('<hr>\n');

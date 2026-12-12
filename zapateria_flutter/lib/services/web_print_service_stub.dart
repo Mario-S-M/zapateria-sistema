@@ -1,7 +1,7 @@
 import 'package:zapateria_flutter/models/ticket_data.dart';
 
 class WebPrintService {
-  static void printTicketWeb(TicketData ticket) {}
+  static Future<void> printTicketWeb(TicketData ticket) async {}
 
   static void printEtiquetasWeb({
     required String nombre,
