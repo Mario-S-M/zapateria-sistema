@@ -151,6 +151,12 @@ class WebPrintService {
     if (ticket.clienteTelefono != null && ticket.clienteTelefono!.isNotEmpty) {
       sb.write('<p>Tel: ${_e(formatTelefono(ticket.clienteTelefono!))}</p>\n');
     }
+    if (ticket.esApartado && ticket.vence != null) {
+      sb.write('<p class="center bold">VENCE: '
+          '${_e(DateFormat('dd/MM/yyyy', 'es_MX').format(ticket.vence!))}</p>\n');
+      final ext = ticket.lineaExtension;
+      if (ext != null) sb.write('<p class="center">${_e(ext)}</p>\n');
+    }
     sb.write('<hr>\n');
 
     // Items
@@ -218,6 +224,13 @@ class WebPrintService {
       // Pago
       sb.write('<hr>\n');
       sb.write('<p>Pago: ${_e(ticket.metodoPago)}</p>\n');
+      if (ticket.montoCupon != null && ticket.montoCupon! > 0) {
+        sb.write(
+            '<p class="indent">Cupón: -\$${_e(formatPrice(ticket.montoCupon!))}</p>\n');
+        if (ticket.cuponSaldoRestante != null && ticket.cuponSaldoRestante! > 0) {
+          sb.write('<p class="indent">Su saldo restante le llega por WhatsApp</p>\n');
+        }
+      }
       if (ticket.montoTarjeta != null && ticket.montoTarjeta! > 0) {
         sb.write(
             '<p class="indent">Tarjeta: \$${_e(formatPrice(ticket.montoTarjeta!))}</p>\n');

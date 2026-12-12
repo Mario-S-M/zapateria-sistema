@@ -291,6 +291,12 @@ class TicketPrintService {
     if (ticket.clienteTelefono != null && ticket.clienteTelefono!.isNotEmpty) {
       addLine('Tel: ${formatTelefono(ticket.clienteTelefono!)}', align: EscPos.alignCenter);
     }
+    if (ticket.esApartado && ticket.vence != null) {
+      addLine('VENCE: ${DateFormat('dd/MM/yyyy', 'es_MX').format(ticket.vence!)}',
+          align: EscPos.alignCenter, bold: true);
+      final ext = ticket.lineaExtension;
+      if (ext != null) addLine(ext, align: EscPos.alignCenter);
+    }
     addLine(dash);
 
     // Items
@@ -355,6 +361,16 @@ class TicketPrintService {
       // Pago
       addLine(dash);
       addLine('Pago: ${ticket.metodoPago}');
+      if (ticket.montoCupon != null && ticket.montoCupon! > 0) {
+        final val = '-\$${formatPrice(ticket.montoCupon!)}';
+        const label = '  Cupón:';
+        final gap = 32 - label.length - val.length;
+        addLine('$label${' ' * (gap > 0 ? gap : 1)}$val');
+        if (ticket.cuponSaldoRestante != null && ticket.cuponSaldoRestante! > 0) {
+          addLine('  Su saldo restante le llega');
+          addLine('  por WhatsApp');
+        }
+      }
       if (ticket.montoTarjeta != null && ticket.montoTarjeta! > 0) {
         addLine('  Tarjeta:   \$${formatPrice(ticket.montoTarjeta!)}');
       }

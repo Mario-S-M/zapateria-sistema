@@ -8,7 +8,7 @@ import 'package:zapateria_flutter/models/ticket_data.dart';
 import 'package:zapateria_flutter/services/esc_pos.dart';
 import 'package:zapateria_flutter/services/ticket_render.dart';
 
-TicketData _apartado() => TicketData(
+TicketData _apartado({bool extendido = false}) => TicketData(
       folio: 'AP-000123',
       fecha: DateTime(2026, 12, 12, 13, 5),
       items: const [
@@ -25,6 +25,7 @@ TicketData _apartado() => TicketData(
       abonos: [TicketAbono(fecha: DateTime(2026, 12, 12, 13, 6), monto: 300, metodoPago: 'Efectivo')],
       saldo: 830,
       vence: DateTime(2027, 1, 11),
+      extendido: extendido,
     );
 
 void main() {
@@ -45,17 +46,28 @@ void main() {
   testWidgets('dibuja las dos copias del apartado y las guarda si TICKET_OUT está definido',
       (tester) async {
     await tester.runAsync(() async {
-      for (final c in TicketCopia.values) {
-        final bmp = await TicketRender.dibujar(_apartado(), copia: c);
-        expect(bmp.width, 576);
-        expect(bmp.height, greaterThan(300));
-        expect(bmp.bits.where((b) => b == 1).length, greaterThan(1000));
-        final out = Platform.environment['TICKET_OUT'];
-        if (out != null) {
-          File('$out/ticket_${c.name}.png').writeAsBytesSync(await bmp.toPng());
+      for (final ext in [false, true]) {
+        for (final c in TicketCopia.values) {
+          final bmp = await TicketRender.dibujar(_apartado(extendido: ext), copia: c);
+          expect(bmp.width, 576);
+          expect(bmp.height, greaterThan(300));
+          expect(bmp.bits.where((b) => b == 1).length, greaterThan(1000));
+          final out = Platform.environment['TICKET_OUT'];
+          if (out != null) {
+            File('$out/ticket_${c.name}${ext ? '_extendido' : ''}.png')
+                .writeAsBytesSync(await bmp.toPng());
+          }
         }
       }
     });
+  });
+
+  test('línea de extensión: monto si no está extendido, último plazo si ya lo está', () {
+    // saldo 830 -> 50% = 415.00
+    expect(_apartado().lineaExtension, 'Para extender 1 semana: abonar \$415.00');
+    expect(_apartado(extendido: true).lineaExtension, 'Plazo extendido: último plazo');
+    expect(_apartado().abonarParaExtender, 415.0);
+    expect(_apartado(extendido: true).abonarParaExtender, isNull);
   });
 
   test('rasterImage empaqueta 8 puntos por byte y parte en bandas de 128 filas', () {

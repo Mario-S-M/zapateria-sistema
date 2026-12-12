@@ -2,7 +2,11 @@ import 'package:barcode_scan2/barcode_scan2.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:zapateria_flutter/models/cupon_models.dart';
+import 'package:zapateria_flutter/providers/cart_provider.dart';
 import 'package:zapateria_flutter/providers/navegacion_provider.dart';
+import 'package:zapateria_flutter/services/cupon_service.dart';
+import 'package:zapateria_flutter/utils/price_utils.dart';
 import 'package:zapateria_flutter/services/zapato_service.dart';
 import 'package:zapateria_flutter/utils/error_utils.dart';
 
@@ -67,6 +71,25 @@ class _ScannerScreenState extends State<ScannerScreen> {
       _lastCode = code;
     });
 
+    // Un código «CUP-…» es un cupón de saldo a favor, no un calzado.
+    if (esCodigoCupon(code)) {
+      try {
+        final cupon = await cuponService.buscar(code);
+        if (!mounted) return;
+        _manual.clear();
+        await _mostrarCupon(cupon);
+      } catch (e) {
+        if (mounted) {
+          final msg = e.toString().replaceFirst('Exception: ', '');
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 4)));
+        }
+      } finally {
+        if (mounted) setState(() => _isProcessing = false);
+      }
+      return;
+    }
+
     try {
       final resultado = await zapatoService.escanear(code);
       if (!mounted) return;
@@ -92,6 +115,64 @@ class _ScannerScreenState extends State<ScannerScreen> {
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
+  }
+
+  /// Hoja inferior con los datos del cupón y, si se puede usar, «Aplicar al carrito».
+  Future<void> _mostrarCupon(CuponModel cupon) {
+    return showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) {
+        final theme = Theme.of(ctx);
+        final motivo = cupon.motivoNoAplicable;
+        final vence = cupon.vence;
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Cupón ${cupon.codigo}', style: theme.textTheme.titleLarge),
+                const SizedBox(height: 12),
+                Text('Cliente: ${cupon.clienteNombre}', style: theme.textTheme.bodyLarge),
+                const SizedBox(height: 4),
+                Text('Saldo: \$${formatPrice(cupon.saldo)}',
+                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                if (vence != null) ...[
+                  const SizedBox(height: 4),
+                  Text('Vigente hasta: ${vence.day.toString().padLeft(2, '0')}/'
+                      '${vence.month.toString().padLeft(2, '0')}/${vence.year}'),
+                ],
+                const SizedBox(height: 16),
+                if (motivo != null)
+                  Text(motivo,
+                      style: theme.textTheme.bodyLarge
+                          ?.copyWith(color: Colors.red.shade700, fontWeight: FontWeight.w600))
+                else
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      icon: const Icon(Icons.shopping_cart_checkout),
+                      label: const Text('Aplicar al carrito'),
+                      onPressed: () {
+                        final cart = context.read<CartProvider>();
+                        cart.aplicarCupon(cupon);
+                        Navigator.pop(ctx);
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                          content: Text(cart.items.isEmpty
+                              ? 'Cupón aplicado. Agrega calzado al carrito para usarlo'
+                              : 'Cupón aplicado: -\$${formatPrice(cart.montoCupon)}'),
+                        ));
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   @override
