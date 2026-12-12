@@ -36,16 +36,16 @@ export class CreateApartadoDto {
   @IsNotEmpty({ message: 'El nombre del cliente es requerido' })
   clienteNombre: string;
 
+  // WhatsApp del cliente: obligatorio, es a donde llegan los avisos de vencimiento.
   // Se guarda solo con dígitos: cualquier guion o espacio se descarta.
-  @IsOptional()
   @Transform(({ value }: { value: unknown }) => {
     if (typeof value !== 'string') return value;
-    const digitos = value.replace(/\D/g, '');
-    return digitos === '' ? undefined : digitos;
+    return value.replace(/\D/g, '');
   })
-  @IsString()
-  @Matches(/^\d{10}$/, { message: 'El teléfono debe tener 10 dígitos' })
-  clienteTelefono?: string;
+  @IsString({ message: 'El WhatsApp del cliente es requerido' })
+  @IsNotEmpty({ message: 'El WhatsApp del cliente es requerido' })
+  @Matches(/^\d{10}$/, { message: 'El WhatsApp debe tener 10 dígitos' })
+  clienteTelefono: string;
 
   @IsEnum(TipoPrecio)
   tipoPrecio: TipoPrecio;

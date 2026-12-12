@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Inventario } from '../entities/inventario.entity';
 import { Zapato } from '../entities/zapato.entity';
+import { Apartado } from '../entities/apartado.entity';
 import { Color } from '../entities/color.entity';
 import { ConversacionWa } from '../entities/conversacion-wa.entity';
 import { MensajeWa } from '../entities/mensaje-wa.entity';
@@ -20,6 +21,7 @@ import { WhatsappService } from './whatsapp.service';
   imports: [
     TypeOrmModule.forFeature([
       Zapato,
+      Apartado,
       Inventario,
       Color,
       ConversacionWa,

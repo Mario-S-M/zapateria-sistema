@@ -9,6 +9,15 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Inventario } from '../entities/inventario.entity';
 import { Zapato } from '../entities/zapato.entity';
+import { Apartado, EstadoApartado } from '../entities/apartado.entity';
+import { diezDigitos } from '../apartado/reglas';
+import {
+  BOTON_COMO_ABONAR,
+  COMO_ABONAR,
+  pideApartado,
+  SIN_APARTADO,
+  textoApartados,
+} from './apartado.bot';
 import { TipoEntrega, ZonaEntrega } from '../entities/pedido.entity';
 import { PedidoService } from '../pedido/pedido.service';
 import { armarFicha, precioParaTalla } from '../publicacion/ficha';
@@ -162,7 +171,30 @@ export class WhatsappService {
     @InjectRepository(Inventario) private inventario: Repository<Inventario>,
     private readonly catalogo: CatalogoService,
     @Optional() private readonly pedidos?: PedidoService,
+    @Optional()
+    @InjectRepository(Apartado)
+    private readonly apartados?: Repository<Apartado>,
   ) {}
+
+  /** Apartados activos del número que escribe (se busca por sus últimos 10 dígitos). */
+  private async respuestaApartado(
+    remitente: string,
+    comoAbonar = false,
+  ): Promise<string> {
+    if (!this.apartados || !remitente) return SIN_APARTADO;
+    const activos = await this.apartados.find({
+      where: {
+        clienteTelefono: diezDigitos(remitente),
+        estado: EstadoApartado.ACTIVO,
+      },
+      relations: ['items', 'items.zapato', 'abonos'],
+      order: { fecha: 'DESC' },
+      take: 3,
+    });
+    if (!activos.length) return SIN_APARTADO;
+    const resumen = textoApartados(activos);
+    return comoAbonar ? `${resumen}\n\n${COMO_ABONAR}` : resumen;
+  }
 
   /**
    * Punto de entrada del webhook: junta los mensajes seguidos del mismo cliente y contesta una
@@ -187,6 +219,9 @@ export class WhatsappService {
     textoBoton: string,
     remitente = '',
   ): Promise<Respuesta> {
+    if (payload?.startsWith('apartado:')) {
+      return this.respuestaApartado(remitente, payload === BOTON_COMO_ABONAR);
+    }
     if (payload?.startsWith(PREFIJO_PEDIDO)) {
       return this.botonDePedido(payload, this.claveDe(remitente), remitente);
     }
@@ -453,6 +488,7 @@ export class WhatsappService {
     const texto = mensaje.trim().slice(0, MAX_TEXTO);
     if (!texto) return AYUDA;
     const clave = this.claveDe(remitente);
+    if (pideApartado(texto)) return this.respuestaApartado(remitente);
     // La dirección solo se da cuando el cliente la pide.
     const direccion = pideUbicacion(texto) ? UBICACION : '';
     const con = (r: Respuesta): Respuesta => {
