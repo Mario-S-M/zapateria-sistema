@@ -1,3 +1,4 @@
+import 'package:zapateria_flutter/config/business_config.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -144,6 +145,16 @@ class _MainShellState extends State<MainShell> {
                         onDestinationSelected: (i) => setState(() => _currentIndex = i),
                         extended: true,
                         minExtendedWidth: 200,
+                        leading: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
+                          child: Image.asset(
+                            kLogoColorAsset,
+                            width: 176,
+                            fit: BoxFit.contain,
+                            semanticLabel: kBusinessName,
+                            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                          ),
+                        ),
                         backgroundColor: Colors.transparent,
                         indicatorColor: t.accentSoft,
                         indicatorShape: indicatorShape,

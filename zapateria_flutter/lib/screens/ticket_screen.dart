@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:barcode_widget/barcode_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -5,6 +7,7 @@ import 'package:zapateria_flutter/components/enviar_ticket.dart';
 import 'package:zapateria_flutter/config/business_config.dart';
 import 'package:zapateria_flutter/models/ticket_data.dart';
 import 'package:zapateria_flutter/services/ticket_print_service.dart';
+import 'package:zapateria_flutter/services/ticket_render.dart';
 import 'package:zapateria_flutter/utils/price_utils.dart';
 import 'package:zapateria_flutter/utils/phone_utils.dart';
 
@@ -41,7 +44,7 @@ class TicketScreen extends StatelessWidget {
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 380),
-                  child: _ReceiptCard(ticket: ticket),
+                  child: _TicketImagenes(ticket: ticket),
                 ),
               ),
             ),
@@ -53,7 +56,71 @@ class TicketScreen extends StatelessWidget {
   }
 }
 
-// ── Receipt card ──────────────────────────────────────────────────────────────
+// ── Vista previa: la misma imagen que sale en papel ───────────────────────────
+
+class _TicketImagenes extends StatefulWidget {
+  final TicketData ticket;
+  const _TicketImagenes({required this.ticket});
+
+  @override
+  State<_TicketImagenes> createState() => _TicketImagenesState();
+}
+
+class _TicketImagenesState extends State<_TicketImagenes> {
+  late final Future<List<Uint8List>> _png = _dibujar();
+
+  Future<List<Uint8List>> _dibujar() async {
+    final copias = widget.ticket.esApartado
+        ? [TicketCopia.cliente, TicketCopia.negocio]
+        : [TicketCopia.cliente];
+    final out = <Uint8List>[];
+    for (final c in copias) {
+      out.add(await (await TicketRender.dibujar(widget.ticket, copia: c)).toPng());
+    }
+    return out;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<Uint8List>>(
+      future: _png,
+      builder: (context, snap) {
+        if (snap.hasError) return _ReceiptCard(ticket: widget.ticket);
+        if (!snap.hasData) {
+          return const Padding(
+            padding: EdgeInsets.all(48),
+            child: Center(child: CircularProgressIndicator()),
+          );
+        }
+        final imgs = snap.data!;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < imgs.length; i++) ...[
+              if (imgs.length > 1)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6, top: 4),
+                  child: Text(
+                    i == 0 ? 'Copia del cliente' : 'Copia del negocio',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              Container(
+                color: Colors.white,
+                child: Image.memory(imgs[i],
+                    fit: BoxFit.fitWidth, filterQuality: FilterQuality.medium),
+              ),
+              if (i < imgs.length - 1) const SizedBox(height: 20),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+// ── Receipt card (respaldo si no se puede dibujar el ticket) ──────────────────────────────────────────────────────────────────────────
 
 class _ReceiptCard extends StatelessWidget {
   final TicketData ticket;
@@ -90,6 +157,8 @@ class _ReceiptCard extends StatelessWidget {
           Text('RFC: $kBusinessRFC',
               style: smallReceipt.copyWith(fontWeight: FontWeight.w600),
               textAlign: TextAlign.center),
+          Text('WhatsApp: $kBusinessWhatsApp',
+              style: smallReceipt, textAlign: TextAlign.center),
           _Separator(dashed: false),
 
           // ── Folio + Fecha ─────────────────────────────────
@@ -190,7 +259,7 @@ class _ReceiptCard extends StatelessWidget {
 
           // ── Garantía ──────────────────────────────────────
           const SizedBox(height: 6),
-          for (final line in kTicketPolicy)
+          for (final line in (ticket.esApartado ? kApartadoPolicy : kTicketPolicy))
             Text(line,
                 style: smallReceipt.copyWith(fontSize: 10),
                 textAlign: TextAlign.center),

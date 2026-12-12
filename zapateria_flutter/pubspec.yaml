@@ -38,8 +38,25 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^3.0.1
   stream_channel: ^2.1.4
+  flutter_launcher_icons: ^0.14.4
+
+# Ícono de la app: sandalia con el perrito (assets/logo/icono_app.png). Regenerar con:
+#   dart run flutter_launcher_icons
+flutter_launcher_icons:
+  android: true
+  ios: true
+  remove_alpha_ios: true
+  image_path: assets/logo/icono_app.png
+  adaptive_icon_background: "#FDFCEE"
+  adaptive_icon_foreground: assets/logo/icono_app.png
+  web:
+    generate: true
+    image_path: assets/logo/icono_app.png
+    background_color: "#FDFCEE"
+    theme_color: "#F28C28"
 
 flutter:
   uses-material-design: true
   assets:
     - assets/
+    - assets/logo/

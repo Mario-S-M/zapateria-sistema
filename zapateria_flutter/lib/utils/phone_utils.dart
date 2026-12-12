@@ -23,6 +23,14 @@ String? validateTelefono(String? value) {
   return null;
 }
 
+/// Teléfono obligatorio (WhatsApp del cliente): deben ser 10 dígitos.
+String? validateTelefonoObligatorio(String? value) {
+  final d = soloDigitos(value ?? '');
+  if (d.isEmpty) return 'El WhatsApp es obligatorio: ahí le avisamos cuando venza';
+  if (d.length != telefonoDigitos) return 'Ingresa $telefonoDigitos dígitos';
+  return null;
+}
+
 /// Acepta solo dígitos (máx. 10) y los muestra separados por guiones.
 class TelefonoInputFormatter extends TextInputFormatter {
   @override

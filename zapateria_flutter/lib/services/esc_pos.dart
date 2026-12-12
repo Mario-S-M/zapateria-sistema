@@ -91,6 +91,32 @@ class EscPos {
     ];
   }
 
+  /// Imagen en blanco y negro (GS v 0). [bits] trae 1 byte por punto (1 = negro) y
+  /// [width] debe ser múltiplo de 8. Va en bandas de 128 filas para no saturar el búfer
+  /// de la impresora.
+  static List<int> rasterImage(List<int> bits, int width, int height) {
+    final wBytes = width ~/ 8;
+    final out = <int>[];
+    for (var y0 = 0; y0 < height; y0 += 128) {
+      final h = (height - y0) < 128 ? height - y0 : 128;
+      out.addAll([
+        0x1D, 0x76, 0x30, 0x00, // GS v 0, modo normal
+        wBytes & 0xFF, (wBytes >> 8) & 0xFF,
+        h & 0xFF, (h >> 8) & 0xFF,
+      ]);
+      for (var y = y0; y < y0 + h; y++) {
+        for (var xb = 0; xb < wBytes; xb++) {
+          var b = 0;
+          for (var k = 0; k < 8; k++) {
+            if (bits[y * width + xb * 8 + k] != 0) b |= 0x80 >> k;
+          }
+          out.add(b);
+        }
+      }
+    }
+    return out;
+  }
+
   static int _sizeCode(int w, int h) {
     const widths = [0x00, 0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70];
     const heights = [0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07];
