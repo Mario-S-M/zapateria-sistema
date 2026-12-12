@@ -168,6 +168,12 @@ class _ReceiptCard extends StatelessWidget {
             Text('Cliente: ${ticket.clienteNombre}', style: receiptFont, textAlign: TextAlign.center),
           if (ticket.clienteTelefono != null && ticket.clienteTelefono!.isNotEmpty)
             Text('Tel: ${formatTelefono(ticket.clienteTelefono!)}', style: receiptFont, textAlign: TextAlign.center),
+          if (ticket.esApartado && ticket.vence != null) ...[
+            Text('VENCE: ${DateFormat('dd/MM/yyyy', 'es_MX').format(ticket.vence!)}',
+                style: boldReceipt, textAlign: TextAlign.center),
+            if (ticket.lineaExtension != null)
+              Text(ticket.lineaExtension!, style: smallReceipt, textAlign: TextAlign.center),
+          ],
           _Separator(),
 
           // ── Items ─────────────────────────────────────────
@@ -223,6 +229,11 @@ class _ReceiptCard extends StatelessWidget {
             ],
           ] else ...[
             Text('Pago: ${ticket.metodoPago}', style: receiptFont),
+            if (ticket.montoCupon != null && ticket.montoCupon! > 0) ...[
+              _PayRow('Cupón:', '-\$${formatPrice(ticket.montoCupon!)}', receiptFont),
+              if (ticket.cuponSaldoRestante != null && ticket.cuponSaldoRestante! > 0)
+                Text('Su saldo restante le llega por WhatsApp', style: smallReceipt),
+            ],
             if (ticket.montoTarjeta != null && ticket.montoTarjeta! > 0)
               _PayRow('Tarjeta:', '\$${formatPrice(ticket.montoTarjeta!)}',
                   receiptFont),

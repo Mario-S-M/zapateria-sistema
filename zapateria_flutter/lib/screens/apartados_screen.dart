@@ -1,4 +1,6 @@
 import 'package:zapateria_flutter/utils/confirmar_accion.dart';
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -6,6 +8,7 @@ import 'package:zapateria_flutter/components/apartado_dialogs.dart';
 import 'package:zapateria_flutter/components/neo_style.dart';
 import 'package:zapateria_flutter/models/models.dart';
 import 'package:zapateria_flutter/models/ticket_data.dart';
+import 'package:zapateria_flutter/screens/cupones_screen.dart';
 import 'package:zapateria_flutter/screens/ticket_screen.dart';
 import 'package:zapateria_flutter/services/apartado_service.dart';
 import 'package:zapateria_flutter/utils/price_utils.dart';
@@ -47,6 +50,7 @@ TicketData ticketFromApartado(ApartadoModel a) {
         .toList(),
     saldo: a.saldo,
     vence: a.vence?.toLocal(),
+    extendido: a.extendido,
   );
 }
 
@@ -65,6 +69,8 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
   int _page = 0;
   int _totalPages = 1;
   EstadoApartado _filtro = EstadoApartado.activo;
+  final _busqueda = TextEditingController();
+  Timer? _espera;
 
   @override
   void initState() {
@@ -72,11 +78,27 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _espera?.cancel();
+    _busqueda.dispose();
+    super.dispose();
+  }
+
+  /// Espera a que termine de escribir para no pedir al servidor por cada letra.
+  void _alEscribir(String _) {
+    _espera?.cancel();
+    _espera = Timer(const Duration(milliseconds: 400), () {
+      _page = 0;
+      _load();
+    });
+  }
+
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
       final result = await apartadoService.getAll(
-          estado: _filtro, page: _page + 1, limit: _perPage);
+          estado: _filtro, page: _page + 1, limit: _perPage, q: _busqueda.text);
       _apartados = result.data;
       _totalPages = result.totalPages;
       if (_apartados.isEmpty && _page > 0) {
@@ -96,7 +118,7 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
   }
 
   Future<void> _abonar(ApartadoModel a) async {
-    final data = await showAbonoDialog(context, saldo: a.saldo);
+    final data = await showAbonoDialog(context, saldo: a.saldo, extendido: a.extendido);
     if (data == null) return;
     try {
       final updated = await apartadoService.addAbono(a.id, data.monto, data.metodo);
@@ -211,6 +233,28 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+          child: TextField(
+            controller: _busqueda,
+            onChanged: _alEscribir,
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
+              hintText: 'Buscar por folio, nombre o teléfono',
+              suffixIcon: _busqueda.text.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: const Icon(Icons.clear),
+                      onPressed: () {
+                        _busqueda.clear();
+                        _alEscribir('');
+                        setState(() {});
+                      },
+                    ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
           child: SizedBox(
             width: double.infinity,
             child: SegmentedButton<EstadoApartado>(
@@ -235,7 +279,17 @@ class _ApartadosScreenState extends State<ApartadosScreen> {
     );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Apartados')),
+      appBar: AppBar(
+        title: const Text('Apartados'),
+        actions: [
+          IconButton(
+            tooltip: 'Cupones',
+            icon: const Icon(Icons.confirmation_number_outlined),
+            onPressed: () => Navigator.push(
+                context, MaterialPageRoute(builder: (_) => const CuponesScreen())),
+          ),
+        ],
+      ),
       body: kIsWeb
           ? Align(
               alignment: Alignment.topCenter,
@@ -270,6 +324,36 @@ class _ApartadoCard extends StatelessWidget {
     required this.onEntregar,
     required this.onCancelar,
   });
+
+  /// «Vence: dd/mm/aaaa», resaltado si faltan 7 días o menos, o si ya venció.
+  Widget _venceTexto(ApartadoModel a, ThemeData theme) {
+    final vence = a.vence!.toLocal();
+    final hoy = DateTime.now();
+    final dias = DateTime(vence.year, vence.month, vence.day)
+        .difference(DateTime(hoy.year, hoy.month, hoy.day))
+        .inDays;
+    final urgente = dias <= 7;
+    final base = DateFormat('dd/MM/yyyy', 'es_MX').format(vence);
+    final texto = dias < 0 ? 'Vence: $base (vencido)' : 'Vence: $base';
+    return Text(
+      texto,
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: urgente ? Colors.red.shade700 : null,
+        fontWeight: urgente ? FontWeight.w700 : null,
+      ),
+    );
+  }
+
+  Widget _chipExtendido() => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+        decoration: BoxDecoration(
+          color: Colors.blue.withOpacity(0.12),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: Colors.blue, width: 1),
+        ),
+        child: const Text('Extendido',
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.blue)),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -327,6 +411,8 @@ class _ApartadoCard extends StatelessWidget {
                 Text('Total \$${formatPrice(a.total)}', style: theme.textTheme.bodySmall),
                 Text('Abonado \$${formatPrice(a.totalAbonado)}',
                     style: theme.textTheme.bodySmall?.copyWith(color: Colors.green.shade700)),
+                if (activo && a.vence != null) _venceTexto(a, theme),
+                if (a.extendido) _chipExtendido(),
                 if (activo)
                   Text('Saldo \$${formatPrice(a.saldo)}',
                       style: theme.textTheme.bodySmall

@@ -15,11 +15,12 @@ class ApartadoPage {
 class ApartadoService {
   final Dio _dio = apiClient.dio;
 
-  Future<ApartadoPage> getAll({EstadoApartado? estado, int page = 1, int limit = 12}) async {
+  Future<ApartadoPage> getAll({EstadoApartado? estado, int page = 1, int limit = 12, String? q}) async {
     final response = await _dio.get('/apartados', queryParameters: {
       if (estado != null) 'estado': estado.name.toUpperCase(),
       'page': page,
       'limit': limit,
+      if (q != null && q.trim().isNotEmpty) 'q': q.trim(),
     });
     final json = response.data as Map<String, dynamic>;
     return ApartadoPage(

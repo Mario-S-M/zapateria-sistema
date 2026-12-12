@@ -125,7 +125,7 @@ class _CierreCajaScreenState extends State<CierreCajaScreen> {
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    if (!sinVentas && (dia.totalTarjeta > 0 || dia.totalEfectivo > 0)) ...[
+                    if (!sinVentas && (dia.totalTarjeta > 0 || dia.totalEfectivo > 0 || dia.totalCupon > 0)) ...[
                       const SizedBox(height: 10),
                       Wrap(
                         spacing: 8,
@@ -143,6 +143,14 @@ class _CierreCajaScreenState extends State<CierreCajaScreen> {
                               label: 'Tarjeta',
                               amount: dia.totalTarjeta,
                               color: Colors.blue,
+                            ),
+                          // Cupón canjeado: no es dinero en caja (ni efectivo ni tarjeta).
+                          if (dia.totalCupon > 0)
+                            _PayMethodChip(
+                              icon: Icons.confirmation_number_outlined,
+                              label: 'Cupón canjeado',
+                              amount: dia.totalCupon,
+                              color: Colors.orange,
                             ),
                         ],
                       ),

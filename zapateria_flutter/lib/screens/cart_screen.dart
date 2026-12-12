@@ -76,26 +76,38 @@ class _CartScreenState extends State<CartScreen> {
       return;
     }
 
+    // El cupón cubre una parte (o todo); efectivo/tarjeta/mixto cubren SOLO lo que falta.
+    final restante = cart.restantePorCobrar;
+    final montoCupon = cart.montoCupon;
+    final cuponCodigo = cart.cupon?.codigo;
+    final cuponSaldoRestante = cart.saldoCuponRestante;
+    final soloCupon = cart.cupon != null && restante <= 0;
+    final metodoPago = soloCupon ? MetodoPago.efectivo : cart.metodoPago;
+
     double montoTarjeta = 0;
-    if (cart.metodoPago == MetodoPago.tarjeta) {
-      montoTarjeta = cart.total;
+    if (soloCupon) {
+      montoTarjeta = 0;
+    } else if (cart.metodoPago == MetodoPago.tarjeta) {
+      montoTarjeta = restante;
     } else if (cart.metodoPago == MetodoPago.mixto) {
       montoTarjeta = _montoTarjeta;
       if (montoTarjeta <= 0) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ingresa el monto con tarjeta')));
         return;
       }
-      if (montoTarjeta >= cart.total) {
+      if (montoTarjeta >= restante) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Para pago total con tarjeta selecciona "Tarjeta"')));
         return;
       }
     }
 
     // Capture ticket data before clearing cart
-    final efectivoAmount = cart.metodoPago == MetodoPago.mixto
-        ? _montoEfectivo(cart.total)
-        : (cart.metodoPago == MetodoPago.efectivo ? cart.total : 0.0);
-    final billete = double.tryParse(_billeteCtrl.text.replaceAll(',', '.')) ?? 0;
+    final efectivoAmount = soloCupon
+        ? 0.0
+        : (cart.metodoPago == MetodoPago.mixto
+            ? _montoEfectivo(restante)
+            : (cart.metodoPago == MetodoPago.efectivo ? restante : 0.0));
+    final billete = soloCupon ? 0.0 : (double.tryParse(_billeteCtrl.text.replaceAll(',', '.')) ?? 0);
     final cambio = billete > 0 ? billete - efectivoAmount : null;
 
     String? invNombre;
@@ -130,8 +142,10 @@ class _CartScreenState extends State<CartScreen> {
           colorId: i.colorId,
           talla: i.talla,
         )).toList(),
-        metodoPago: cart.metodoPago,
+        metodoPago: metodoPago,
         montoTarjeta: montoTarjeta,
+        cuponCodigo: cuponCodigo,
+        cuponMonto: montoCupon,
       );
 
       final ticket = TicketData(
@@ -139,8 +153,11 @@ class _CartScreenState extends State<CartScreen> {
         fecha: fecha,
         items: ticketItems,
         total: cart.total,
-        metodoPago: _metodoPagoLabel(cart.metodoPago),
+        metodoPago: soloCupon ? 'Cupón' : _metodoPagoLabel(metodoPago),
         montoTarjeta: montoTarjeta > 0 ? montoTarjeta : null,
+        montoCupon: montoCupon > 0 ? montoCupon : null,
+        cuponCodigo: cuponCodigo,
+        cuponSaldoRestante: cuponSaldoRestante > 0 ? cuponSaldoRestante : null,
         montoRecibido: billete > 0 ? billete : null,
         cambio: cambio != null && cambio >= 0 ? cambio : null,
         tipoPrecio: _tipoPrecioLabel(cart.tipoPrecio),
@@ -216,6 +233,12 @@ class _CartScreenState extends State<CartScreen> {
     }
     if (cart.tipoPrecio == TipoPrecio.inversionista && cart.inversionistaId == null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Selecciona un inversionista')));
+      return;
+    }
+    // El cupón se canjea en una venta, no en un apartado: se avisa en vez de ignorarlo en silencio.
+    if (cart.cupon != null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('El cupón solo se aplica al cobrar. Quítalo para apartar o cobra la venta.')));
       return;
     }
     final data = await showNuevoApartadoDialog(context, total: cart.total);
@@ -399,6 +422,18 @@ class _CartScreenState extends State<CartScreen> {
                                     color: Colors.green.shade700, fontWeight: FontWeight.bold)),
                           ],
                         ),
+                        if (cart.cupon != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text('Por cobrar', style: theme.textTheme.titleMedium),
+                                Text('\$${formatPrice(cart.restantePorCobrar)}',
+                                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+                              ],
+                            ),
+                          ),
                         const SizedBox(height: 20),
                         SizedBox(
                           width: double.infinity,
@@ -665,6 +700,15 @@ class _CartScreenState extends State<CartScreen> {
                       style: theme.textTheme.headlineSmall?.copyWith(color: t.accent, fontWeight: FontWeight.w700)),
                 ],
               ),
+              if (cart.cupon != null)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('Cupón: -\$${formatPrice(cart.montoCupon)}', style: theme.textTheme.bodyMedium),
+                    Text('Por cobrar: \$${formatPrice(cart.restantePorCobrar)}',
+                        style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
+                  ],
+                ),
               const SizedBox(height: 10),
               ElevatedButton(
                 onPressed: () => _checkout(context),
@@ -688,17 +732,65 @@ class _CartScreenState extends State<CartScreen> {
   // ── Payment controls (shared between web and mobile) ──────────────────────
 
   Widget _buildPaymentControls(BuildContext context, CartProvider cart, ThemeData theme) {
+    final restante = cart.restantePorCobrar;
     final efectivoAmount = cart.metodoPago == MetodoPago.mixto
-        ? _montoEfectivo(cart.total)
-        : (cart.metodoPago == MetodoPago.efectivo ? cart.total : 0.0);
+        ? _montoEfectivo(restante)
+        : (cart.metodoPago == MetodoPago.efectivo ? restante : 0.0);
 
     final billete = double.tryParse(_billeteCtrl.text.replaceAll(',', '.')) ?? 0;
     final cambio = billete > 0 ? billete - efectivoAmount : 0.0;
     final cambioValido = cambio >= 0;
+    final cupon = cart.cupon;
+    final soloCupon = cupon != null && restante <= 0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Cupón aplicado: descuento y lo que falta por cobrar
+        if (cupon != null) ...[
+          Container(
+            padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+            decoration: BoxDecoration(
+              color: Colors.orange.shade50,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Colors.orange.shade200),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.confirmation_number_outlined, size: 18, color: Colors.orange.shade800),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text('Cupón (${cupon.codigo}): -\$${formatPrice(cart.montoCupon)}',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600, color: Colors.orange.shade900)),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close, size: 18),
+                      tooltip: 'Quitar cupón',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () {
+                        context.read<CartProvider>().quitarCupon();
+                        _montoTarjetaCtrl.clear();
+                        _billeteCtrl.clear();
+                      },
+                    ),
+                  ],
+                ),
+                Text(
+                  soloCupon ? 'El cupón cubre todo: no hay nada por cobrar' : 'Falta por cobrar: \$${formatPrice(restante)}',
+                  style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+                ),
+                if (cart.saldoCuponRestante > 0)
+                  Text('Le sobran \$${formatPrice(cart.saldoCuponRestante)} en un cupón nuevo (se envía por WhatsApp)',
+                      style: theme.textTheme.bodySmall),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         // Tipo precio
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -738,6 +830,7 @@ class _CartScreenState extends State<CartScreen> {
             onChanged: (id) => context.read<CartProvider>().setInversionista(id),
           ),
         ],
+        if (!soloCupon) ...[
         const SizedBox(height: 12),
         // Método de pago
         Text('Método de pago:', style: theme.textTheme.bodyMedium),
@@ -785,7 +878,7 @@ class _CartScreenState extends State<CartScreen> {
               isDense: true,
               contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               suffixText: _montoTarjeta > 0
-                  ? 'Efectivo: \$${formatPrice(_montoEfectivo(cart.total))}'
+                  ? 'Efectivo: \$${formatPrice(_montoEfectivo(restante))}'
                   : null,
               suffixStyle: TextStyle(color: theme.hintColor, fontSize: 12),
             ),
@@ -801,7 +894,7 @@ class _CartScreenState extends State<CartScreen> {
             ),
             _InfoRow(
               label: 'Monto efectivo:',
-              value: '\$${formatPrice(_montoEfectivo(cart.total))}',
+              value: '\$${formatPrice(_montoEfectivo(restante))}',
               color: theme.colorScheme.onSurface,
             ),
           ],
@@ -852,6 +945,7 @@ class _CartScreenState extends State<CartScreen> {
               ),
             ),
           ],
+        ],
         ],
 
         const SizedBox(height: 8),

@@ -31,6 +31,8 @@ class VentaService {
     required List<VentaItemDto> items,
     MetodoPago metodoPago = MetodoPago.efectivo,
     double montoTarjeta = 0,
+    String? cuponCodigo,
+    double cuponMonto = 0,
   }) async {
     final data = <String, dynamic>{
       'folio': folio,
@@ -39,6 +41,8 @@ class VentaService {
       'metodoPago': metodoPagoString(metodoPago),
       if (montoTarjeta > 0) 'montoTarjeta': montoTarjeta,
       'items': items.map((i) => i.toJson()).toList(),
+      if (cuponCodigo != null && cuponMonto > 0)
+        'cupon': {'codigo': cuponCodigo, 'monto': cuponMonto},
     };
     final response = await _dio.post('/ventas', data: data);
     return VentaModel.fromJson(response.data);

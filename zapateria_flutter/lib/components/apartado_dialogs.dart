@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:zapateria_flutter/models/models.dart';
+import 'package:zapateria_flutter/utils/apartado_reglas.dart';
 import 'package:zapateria_flutter/utils/phone_utils.dart';
 import 'package:zapateria_flutter/utils/price_utils.dart';
 
@@ -39,7 +40,9 @@ Future<NuevoApartadoData?> showNuevoApartadoDialog(BuildContext context, {requir
   );
 }
 
-Future<AbonoData?> showAbonoDialog(BuildContext context, {required double saldo}) {
+/// [extendido]: el apartado ya usó su única extensión de una semana.
+Future<AbonoData?> showAbonoDialog(BuildContext context,
+    {required double saldo, bool extendido = false}) {
   return showDialog<AbonoData>(
     context: context,
     builder: (_) => Dialog(
@@ -47,7 +50,7 @@ Future<AbonoData?> showAbonoDialog(BuildContext context, {required double saldo}
         constraints: const BoxConstraints(maxWidth: 480),
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: _ApartadoForm(total: saldo, soloAbono: true),
+          child: _ApartadoForm(total: saldo, soloAbono: true, extendido: extendido),
         ),
       ),
     ),
@@ -58,7 +61,8 @@ Future<AbonoData?> showAbonoDialog(BuildContext context, {required double saldo}
 class _ApartadoForm extends StatefulWidget {
   final double total; // total del apartado, o saldo si [soloAbono]
   final bool soloAbono;
-  const _ApartadoForm({required this.total, this.soloAbono = false});
+  final bool extendido;
+  const _ApartadoForm({required this.total, this.soloAbono = false, this.extendido = false});
 
   @override
   State<_ApartadoForm> createState() => _ApartadoFormState();
@@ -71,6 +75,9 @@ class _ApartadoFormState extends State<_ApartadoForm> {
   final _monto = TextEditingController();
   MetodoAbono _metodo = MetodoAbono.efectivo;
 
+  /// Abono inicial capturado como porcentaje del total (solo apartado nuevo).
+  bool _porcentaje = false;
+
   @override
   void dispose() {
     _nombre.dispose();
@@ -79,14 +86,22 @@ class _ApartadoFormState extends State<_ApartadoForm> {
     super.dispose();
   }
 
-  double get _montoValue => double.tryParse(_monto.text.replaceAll(',', '.')) ?? 0;
+  double get _capturado => double.tryParse(_monto.text.replaceAll(',', '.')) ?? 0;
+
+  /// Monto en pesos: lo capturado, o el porcentaje convertido (hacia arriba a centavos).
+  double get _montoValue =>
+      _porcentaje ? porcentajeAMonto(widget.total, _capturado) : _capturado;
 
   String? _validateMonto(String? v) {
     final m = double.tryParse((v ?? '').replaceAll(',', '.')) ?? 0;
     if (m <= 0) {
-      return widget.soloAbono ? 'Ingresa el monto del abono' : null;
+      return widget.soloAbono
+          ? 'Ingresa el monto del abono'
+          : (_porcentaje ? 'Ingresa el porcentaje del abono' : 'Ingresa el abono inicial');
     }
-    if (m > widget.total) {
+    if (_porcentaje && m > 100) return 'No puede ser más del 100%';
+    final pesos = _porcentaje ? porcentajeAMonto(widget.total, m) : m;
+    if (pesos > widget.total) {
       return widget.soloAbono
           ? 'Excede el saldo (\$${formatPrice(widget.total)})'
           : 'No puede ser mayor al total (\$${formatPrice(widget.total)})';
@@ -110,6 +125,24 @@ class _ApartadoFormState extends State<_ApartadoForm> {
         ),
       );
     }
+  }
+
+  /// Aviso en el abono de un apartado: cuánto abonar para extender el plazo.
+  Widget _avisoExtension(ThemeData theme) {
+    final texto = widget.extendido
+        ? 'Ya usó su extensión; este es el último plazo'
+        : 'Abona \$${formatPrice(montoParaExtender(widget.total))} o más y se extiende 1 semana (una sola vez)';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(widget.extendido ? Icons.info_outline : Icons.event_repeat, size: 18),
+          const SizedBox(width: 8),
+          Expanded(child: Text(texto, style: theme.textTheme.bodyMedium)),
+        ],
+      ),
+    );
   }
 
   @override
@@ -155,17 +188,39 @@ class _ApartadoFormState extends State<_ApartadoForm> {
               ),
               const SizedBox(height: 12),
             ],
+            if (widget.soloAbono) _avisoExtension(theme),
+            if (!widget.soloAbono) ...[
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: false, label: Text('\$ Pesos')),
+                  ButtonSegment(value: true, label: Text('% Porcentaje')),
+                ],
+                selected: {_porcentaje},
+                onSelectionChanged: (s) => setState(() => _porcentaje = s.first),
+              ),
+              const SizedBox(height: 12),
+            ],
             TextFormField(
               controller: _monto,
               autofocus: widget.soloAbono,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+              onChanged: (_) => setState(() {}),
               decoration: InputDecoration(
-                labelText: widget.soloAbono ? 'Monto del abono *' : 'Abono inicial (opcional)',
-                prefixText: '\$ ',
+                labelText: widget.soloAbono
+                    ? 'Monto del abono *'
+                    : (_porcentaje ? 'Abono inicial (%) *' : 'Abono inicial *'),
+                prefixText: _porcentaje ? null : '\$ ',
+                suffixText: _porcentaje ? '%' : null,
               ),
               validator: _validateMonto,
             ),
+            if (_porcentaje && _montoValue > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text('Equivale a \$${formatPrice(_montoValue)}',
+                    style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
+              ),
             const SizedBox(height: 12),
             SegmentedButton<MetodoAbono>(
               segments: const [

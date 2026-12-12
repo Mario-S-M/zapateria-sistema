@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/cupon_models.dart';
 import '../models/models.dart';
 
 class CartItem {
@@ -30,6 +31,7 @@ class CartProvider with ChangeNotifier {
   String? _inversionistaId;
   MetodoPago _metodoPago = MetodoPago.efectivo;
   double _montoTarjeta = 0;
+  CuponModel? _cupon;
 
   List<CartItem> get items => _items;
   TipoPrecio get tipoPrecio => _tipoPrecio;
@@ -37,6 +39,30 @@ class CartProvider with ChangeNotifier {
   MetodoPago get metodoPago => _metodoPago;
   double get montoTarjeta => _montoTarjeta;
   double get total => _items.fold(0, (sum, item) => sum + item.subtotal);
+  CuponModel? get cupon => _cupon;
+
+  /// Lo que el cupón cubre de esta venta: el menor entre su saldo y el total.
+  double get montoCupon {
+    final c = _cupon;
+    if (c == null || total <= 0) return 0;
+    final m = c.saldo < total ? c.saldo : total;
+    return m < 0 ? 0 : m;
+  }
+
+  /// Lo que falta por cobrar en efectivo/tarjeta después de aplicar el cupón.
+  double get restantePorCobrar {
+    final r = total - montoCupon;
+    return r < 0.005 ? 0 : r;
+  }
+
+  /// Saldo del cupón que no se usa en esta venta (se reemplaza por otro cupón).
+  double get saldoCuponRestante {
+    final c = _cupon;
+    if (c == null) return 0;
+    final r = c.saldo - montoCupon;
+    return r < 0.005 ? 0 : r;
+  }
+
   int get itemCount => _items.fold(0, (sum, item) => sum + item.cantidad);
 
   void addItem(
@@ -100,6 +126,19 @@ class CartProvider with ChangeNotifier {
     _items.clear();
     _inversionistaId = null;
     _metodoPago = MetodoPago.efectivo;
+    _montoTarjeta = 0;
+    _cupon = null;
+    notifyListeners();
+  }
+
+  void aplicarCupon(CuponModel cupon) {
+    _cupon = cupon;
+    _montoTarjeta = 0;
+    notifyListeners();
+  }
+
+  void quitarCupon() {
+    _cupon = null;
     _montoTarjeta = 0;
     notifyListeners();
   }

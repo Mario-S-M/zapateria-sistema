@@ -248,6 +248,8 @@ class TicketRender {
     if (t.esApartado && t.vence != null) {
       b.add(_Texto('VENCE: ${DateFormat('dd/MM/yyyy', 'es_MX').format(t.vence!)}',
           centro: true, negrita: true, tam: 30));
+      final ext = t.lineaExtension;
+      if (ext != null) b.add(_Texto(ext, centro: true, tam: 25));
     }
     b.add(_Texto(_raya));
 
@@ -284,6 +286,12 @@ class TicketRender {
     } else {
       b.add(_Texto(_raya));
       b.add(_Texto('Pago: ${t.metodoPago}'));
+      if (t.montoCupon != null && t.montoCupon! > 0) {
+        b.add(_Texto(_par('  Cupón:', '-\$${formatPrice(t.montoCupon!)}')));
+        if (t.cuponSaldoRestante != null && t.cuponSaldoRestante! > 0) {
+          b.add(_Texto('  Su saldo restante le llega por WhatsApp'));
+        }
+      }
       if (t.montoTarjeta != null && t.montoTarjeta! > 0) {
         b.add(_Texto('  Tarjeta:   \$${formatPrice(t.montoTarjeta!)}'));
       }
@@ -332,6 +340,8 @@ class TicketRender {
     if (t.vence != null) {
       b.add(_Texto('VENCE: ${DateFormat('dd/MM/yyyy', 'es_MX').format(t.vence!)}',
           centro: true, negrita: true, tam: 32));
+      final ext = t.lineaExtension;
+      if (ext != null) b.add(_Texto(ext, centro: true, tam: 26));
     }
     b.add(_Texto(_raya, centro: true));
     for (final i in t.items) {

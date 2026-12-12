@@ -4,10 +4,10 @@ const kBusinessAddr1 = 'Plan de Ayala 700, Centro histórico';
 const kBusinessAddr2 = 'de Morelia, 58000 Morelia, Mich.';
 const kBusinessWhatsApp = '+1 (978) 788-1580';
 
-/// Apartados: plazo para liquidar y recoger, y abono mínimo que lo extiende un mes.
+/// Apartados: extensión de plazo (una sola vez) al abonar el 50% del saldo.
 /// Mismos valores que `zapateria-backend/src/apartado/reglas.ts`.
-const kDiasApartado = 30;
-const kAbonoMinimoExtension = 50;
+const kExtensionDias = 7;
+const kPorcentajeExtension = 0.5;
 
 const kLogoColorAsset = 'assets/logo/logo_color.png';
 const kLogoTicketAsset = 'assets/logo/logo_ticket.png';
@@ -27,16 +27,18 @@ const kTicketPolicy = [
 ];
 
 /// Ticket de apartado: no lleva la política de cambios (el calzado aún no se entrega);
-/// en su lugar, el plazo para recoger y cómo extenderlo.
+/// en su lugar, el plazo para recoger, cómo extenderlo y qué pasa si vence.
 const kApartadoPolicy = [
   'Plazo del apartado',
-  'Tiene máximo 30 días a partir',
-  'de la fecha del apartado para',
-  'liquidar y recoger; después',
-  'se pierde el apartado.',
-  'Un abono mayor a \$50 lo extiende',
-  '30 días más desde la fecha del',
-  'abono.',
-  'Le avisamos por WhatsApp antes',
-  'de que venza.',
+  'Tiene un mes para liquidar y',
+  'recoger su calzado.',
+  'Si abona el 50% de lo que falta,',
+  'se extiende 1 semana (una sola',
+  'vez).',
+  'Si vence sin liquidar, el',
+  'apartado se cancela y lo abonado',
+  'pasa a un cupón válido 6 meses,',
+  'que le enviamos por WhatsApp.',
+  'Le avisamos por WhatsApp 1',
+  'semana antes y el día que vence.',
 ];

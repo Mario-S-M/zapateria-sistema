@@ -569,6 +569,7 @@ class VentaModel {
   final TipoPrecio tipoPrecio;
   final MetodoPago metodoPago;
   final double montoTarjeta;
+  final double montoCupon;
   final String? inversionistaId;
   final InversionistaModel? inversionista;
   final List<VentaItemModel> items;
@@ -583,6 +584,7 @@ class VentaModel {
     required this.tipoPrecio,
     this.metodoPago = MetodoPago.efectivo,
     this.montoTarjeta = 0,
+    this.montoCupon = 0,
     this.inversionistaId,
     this.inversionista,
     required this.items,
@@ -629,6 +631,7 @@ class VentaModel {
       tipoPrecio: tipoPrecio,
       metodoPago: metodoPago,
       montoTarjeta: double.parse((json['montoTarjeta'] ?? 0).toString()),
+      montoCupon: double.parse((json['montoCupon'] ?? 0).toString()),
       inversionistaId: json['inversionistaId'] as String?,
       inversionista: json['inversionista'] != null
           ? InversionistaModel.fromJson(json['inversionista'] as Map<String, dynamic>)
@@ -754,6 +757,7 @@ class CierreCajaDia {
   final double totalDia;
   final double totalEfectivo;
   final double totalTarjeta;
+  final double totalCupon;
   final List<CierreCajaDeuda> deudasTarjeta;
   final String? terminalNombre;
 
@@ -763,6 +767,7 @@ class CierreCajaDia {
     required this.totalDia,
     this.totalEfectivo = 0,
     this.totalTarjeta = 0,
+    this.totalCupon = 0,
     this.deudasTarjeta = const [],
     this.terminalNombre,
   });
@@ -788,6 +793,7 @@ class CierreCajaDia {
       totalDia: totalDia,
       totalEfectivo: double.parse((json['totalEfectivo'] ?? totalDia).toString()),
       totalTarjeta: double.parse((json['totalTarjeta'] ?? 0).toString()),
+      totalCupon: double.parse((json['totalCupon'] ?? 0).toString()),
       deudasTarjeta: deudasTarjeta,
       terminalNombre: json['terminalNombre'] as String?,
     );
@@ -1013,6 +1019,9 @@ class ApartadoModel {
   /// Fecha límite para liquidar y recoger (null en apartados anteriores al aviso por WhatsApp).
   final DateTime? vence;
 
+  /// Si ya usó su única extensión de una semana.
+  final bool extendido;
+
   ApartadoModel({
     required this.id,
     required this.folio,
@@ -1027,6 +1036,7 @@ class ApartadoModel {
     required this.items,
     required this.abonos,
     this.vence,
+    this.extendido = false,
   });
 
   factory ApartadoModel.fromJson(Map<String, dynamic> json) {
@@ -1061,6 +1071,7 @@ class ApartadoModel {
       clienteTelefono: json['clienteTelefono'] as String?,
       fecha: DateTime.parse(json['fecha'] as String),
       vence: json['vence'] == null ? null : DateTime.parse(json['vence'] as String),
+      extendido: json['extendido'] == true,
       total: double.parse(json['total'].toString()),
       tipoPrecio: tipoPrecio,
       estado: estado,
