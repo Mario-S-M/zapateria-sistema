@@ -26,14 +26,41 @@ export function redesDisponibles(env: NodeJS.ProcessEnv = process.env) {
   return { facebook: base, instagram: base && !!env.META_IG_USER_ID };
 }
 
+/** Número al que escriben los clientes: el público, o el del bot de Twilio. Solo dígitos; null si no hay. */
+export const numeroWhatsApp = (env: NodeJS.ProcessEnv = process.env) => {
+  const d = (env.WHATSAPP_PUBLICO || env.TWILIO_WHATSAPP_FROM || '').replace(
+    /\D/g,
+    '',
+  );
+  return d.length >= 10 ? d : null;
+};
+
+/** Línea final para que pregunten por WhatsApp. En Instagram el enlace no se toca: va el número. */
+export const lineaWhatsApp = (
+  modelo: string | undefined,
+  destino: Destino,
+  numero = numeroWhatsApp(),
+) => {
+  if (!numero) return '';
+  const m = modelo?.trim();
+  if (destino === 'instagram') {
+    return `\n\n💬 Pregunta por WhatsApp: +${numero}${m ? ` (escribe el modelo ${m})` : ''}`;
+  }
+  const texto = encodeURIComponent(
+    m ? `Hola, me interesa el modelo ${m}` : 'Hola, me interesa un modelo',
+  );
+  return `\n\n💬 Pregunta por WhatsApp 👉 https://wa.me/${numero}?text=${texto}`;
+};
+
 export const textoAnuncio = (
   p: Pick<Publicacion, 'titulo' | 'precio' | 'descripcion'>,
   variosPrecios = false,
+  whatsapp = '',
 ) =>
   `${p.titulo}\n${variosPrecios ? 'Desde ' : ''}$${p.precio}\n\n${p.descripcion}`.slice(
     0,
-    MAX_TEXTO,
-  );
+    MAX_TEXTO - whatsapp.length,
+  ) + whatsapp;
 
 /** "Desde $X" cuando las tallas disponibles tienen precios distintos. */
 const hayVariosPrecios = (zapato: Zapato | null, filas: Inventario[]) =>
@@ -90,7 +117,7 @@ export class RedesService {
     }
     const { zapato, filas } = await this.datosZapato(p.zapatoId);
     if (!zapato) throw new NotFoundException('Zapato no encontrado');
-    const texto = textoAnuncio(p, hayVariosPrecios(zapato, filas));
+    const varios = hayVariosPrecios(zapato, filas);
     if (!filas.some((f) => f.cantidad > 0)) {
       throw new BadRequestException('Este calzado no tiene existencias');
     }
@@ -118,8 +145,14 @@ export class RedesService {
         try {
           const r =
             destino === 'facebook'
-              ? await this.enFacebook(fotos, texto)
-              : await this.enInstagram(fotos, texto);
+              ? await this.enFacebook(
+                  fotos,
+                  this.texto(p, varios, zapato, 'facebook'),
+                )
+              : await this.enInstagram(
+                  fotos,
+                  this.texto(p, varios, zapato, 'instagram'),
+                );
           p.redes = {
             ...p.redes,
             [destino]: { ...r, fecha: new Date().toISOString() },
@@ -151,7 +184,12 @@ export class RedesService {
     }
     const { zapato, filas } = await this.datosZapato(p.zapatoId);
     await graph(facebook.id, {
-      message: textoAnuncio(p, hayVariosPrecios(zapato, filas)),
+      message: this.texto(
+        p,
+        hayVariosPrecios(zapato, filas),
+        zapato,
+        'facebook',
+      ),
     });
     return { ok: true, redes: p.redes };
   }
@@ -180,6 +218,15 @@ export class RedesService {
     });
     const filas = await this.inventario.find({ where: { zapatoId } });
     return { zapato, filas };
+  }
+
+  private texto(
+    p: Pick<Publicacion, 'titulo' | 'precio' | 'descripcion'>,
+    varios: boolean,
+    zapato: Zapato | null,
+    destino: Destino,
+  ) {
+    return textoAnuncio(p, varios, lineaWhatsApp(zapato?.modelo, destino));
   }
 
   private async buscar(id: string) {
