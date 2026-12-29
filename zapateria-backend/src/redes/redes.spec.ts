@@ -5,7 +5,13 @@ import sharp from 'sharp';
 import { EstadoPublicacion, Publicacion } from '../entities/publicacion.entity';
 import * as graph from './graph';
 import { copiaCuadrada, nombreFoto } from './imagenes';
-import { RedesService, redesDisponibles } from './redes.service';
+import {
+  RedesService,
+  lineaWhatsApp,
+  numeroWhatsApp,
+  redesDisponibles,
+  textoAnuncio,
+} from './redes.service';
 
 function preparar(extra: Partial<Publicacion> = {}) {
   const p = {
@@ -157,5 +163,34 @@ describe('publicar en redes', () => {
     const meta = await sharp(join(dir, copia)).metadata();
     expect([meta.width, meta.height]).toEqual([1080, 1080]);
     expect(nombreFoto('../../etc/passwd')).toBe('passwd');
+  });
+});
+
+describe('línea de WhatsApp en los anuncios', () => {
+  const p = { titulo: 'Bota', precio: 500, descripcion: 'Linda' } as never;
+
+  it('Facebook lleva enlace wa.me con el modelo; Instagram, el número', () => {
+    const fb = lineaWhatsApp('1200', 'facebook', '19787881580');
+    expect(fb).toContain('https://wa.me/19787881580?text=');
+    expect(decodeURIComponent(fb)).toContain('modelo 1200');
+    const ig = lineaWhatsApp('1200', 'instagram', '19787881580');
+    expect(ig).toContain('+19787881580');
+    expect(ig).not.toContain('wa.me');
+  });
+
+  it('sin número configurado no agrega nada', () => {
+    expect(lineaWhatsApp('1200', 'facebook', null)).toBe('');
+    expect(numeroWhatsApp({} as never)).toBeNull();
+    expect(
+      numeroWhatsApp({ WHATSAPP_PUBLICO: '+1 (978) 788-1580' } as never),
+    ).toBe('19787881580');
+  });
+
+  it('el límite de largo nunca corta la línea de WhatsApp', () => {
+    const largo = { ...(p as object), descripcion: 'x'.repeat(5000) } as never;
+    const linea = lineaWhatsApp('1', 'facebook', '19787881580');
+    const t = textoAnuncio(largo, false, linea);
+    expect(t.length).toBeLessThanOrEqual(2200);
+    expect(t.endsWith(linea)).toBe(true);
   });
 });
